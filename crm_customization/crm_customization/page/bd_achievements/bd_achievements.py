@@ -1,9 +1,24 @@
 import base64
 import json
+import re
 from collections import defaultdict
 
 import frappe
 from frappe.utils import today, getdate
+
+_PLAIN_NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
+
+
+def _safe_cell(value):
+    """Stop spreadsheet programs from running text that starts like a formula."""
+    if (
+        isinstance(value, str)
+        and value[:1] in ("=", "+", "-", "@", "\t", "\r")
+        and not _PLAIN_NUMBER.match(value)
+    ):
+        return "'" + value
+    return value
+
 
 def _build_filters(filters):
     """Build ORM filters for the achievement list."""
@@ -204,14 +219,17 @@ def export_records(filters=None):
     rows = [["Date", "Year", "Company", "Client", "Achievement", "Section", "Vendor No.", "Sector"]]
     for ach in achievements:
         rows.append([
-            ach.date or "",
-            ach.year or "",
-            ach.company or "",
-            ach.client or "",
-            ach.achievement or "",
-            ach.sections or "",
-            ach.vendor_no or "",
-            ach.sector or "",
+            _safe_cell(value)
+            for value in (
+                ach.date or "",
+                ach.year or "",
+                ach.company or "",
+                ach.client or "",
+                ach.achievement or "",
+                ach.sections or "",
+                ach.vendor_no or "",
+                ach.sector or "",
+            )
         ])
 
     xlsx_file = make_xlsx(rows, "BD Achievement Records")

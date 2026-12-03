@@ -2,6 +2,20 @@
 // For license information, please see license.txt
 frappe.provide('crm_customization');
 
+// Escape any record value before it is placed in HTML.
+crm_customization.amb_esc = function(value) {
+    return frappe.utils.escape_html(value === null || value === undefined ? '' : String(value));
+};
+
+// Make a value safe for one CSV cell: double the quotes, and stop spreadsheet
+// programs from running text that starts with = + - @ as a formula.
+crm_customization.amb_csv_cell = function(value) {
+    var text = value === null || value === undefined ? '' : String(value);
+    var is_plain_number = /^-?\d+(\.\d+)?$/.test(text);
+    if (!is_plain_number && /^[=+\-@\t\r]/.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+};
+
 function init_alessa_mgmt_dashboard(wrapper) {
     var page = frappe.ui.make_app_page({
         parent: wrapper,
@@ -30,9 +44,11 @@ crm_customization.load_chartjs = function() {
         if (window.Chart) { resolve(true); return; }
 
         // Chart.js is loaded from CDN.
+        // Pinned version with Subresource Integrity: the browser refuses the
+        // file if the CDN serves anything other than these exact bytes.
         var sources = [
-            'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js',
-            'https://unpkg.com/chart.js@4.4.0/dist/chart.umd.min.js'
+            { src: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js', integrity: 'sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g' },
+            { src: 'https://unpkg.com/chart.js@4.4.0/dist/chart.umd.js', integrity: 'sha384-FcQlsUOd0TJjROrBxhJdUhXTUgNJQxTMcxZe6nHbaEfFL1zjQ+bq/uRoBQxb0KMo' }
         ];
 
         var idx = 0;
@@ -41,9 +57,11 @@ crm_customization.load_chartjs = function() {
                 resolve(false);
                 return;
             }
-            var src = sources[idx++];
+            var source = sources[idx++];
             var script = document.createElement('script');
-            script.src = src;
+            script.src = source.src;
+            script.integrity = source.integrity;
+            script.crossOrigin = 'anonymous';
             script.async = false;
             script.onload = function() {
                 if (window.Chart) resolve(true);
@@ -1496,8 +1514,8 @@ crm_customization.AlessaManagementBDDashboard = class {
             var overdue_pct = assigned ? Math.min((overdue / assigned) * 100, 99) : 0;
 
             html += `
-                <div class="amb-owner-row" title="${o.name} &middot; Assigned ${assigned} &middot; Reg Completed ${reg} &middot; PQ Completed ${pq} &middot; Overdue ${overdue}">
-                    <span class="amb-owner-name">${o.name}</span>
+                <div class="amb-owner-row" title="${crm_customization.amb_esc(o.name)} &middot; Assigned ${assigned} &middot; Reg Completed ${reg} &middot; PQ Completed ${pq} &middot; Overdue ${overdue}">
+                    <span class="amb-owner-name">${crm_customization.amb_esc(o.name)}</span>
                     <div class="amb-owner-bar-wrap">
                         <div class="amb-owner-bar-reg" style="width: ${reg_pct}%;"></div>
                         <div class="amb-owner-bar-pq" style="left: ${reg_pct}%; width: ${pq_pct}%;"></div>
@@ -1506,7 +1524,7 @@ crm_customization.AlessaManagementBDDashboard = class {
                     <span class="amb-owner-total">${assigned}</span>
                 </div>`;
 
-            table_html += `<tr><td><b>${o.name}</b></td><td>${assigned}</td><td>${reg}</td><td>${pq}</td><td>${overdue}</td></tr>`;
+            table_html += `<tr><td><b>${crm_customization.amb_esc(o.name)}</b></td><td>${assigned}</td><td>${reg}</td><td>${pq}</td><td>${overdue}</td></tr>`;
         });
 
         var legend = [
@@ -1575,12 +1593,13 @@ crm_customization.AlessaManagementBDDashboard = class {
         var start = (this.current_page - 1) * this.page_length;
         var paged_recs = records.slice(start, start + this.page_length);
 
+        var E = crm_customization.amb_esc;
         var tbody = '';
         paged_recs.forEach(function(r) {
             var prio_badge = r.priority === 'High' ? '<span class="amb-badge amb-badge-high">High</span>' :
-                            (r.priority === 'Medium' ? '<span class="amb-badge amb-badge-medium">Medium</span>' : '<span class="amb-badge amb-badge-blank">' + (r.priority || 'Blank') + '</span>');
+                            (r.priority === 'Medium' ? '<span class="amb-badge amb-badge-medium">Medium</span>' : '<span class="amb-badge amb-badge-blank">' + E(r.priority || 'Blank') + '</span>');
 
-            var stage_badge = '<span class="amb-badge amb-badge-pending">' + (r.stage || '-') + '</span>';
+            var stage_badge = '<span class="amb-badge amb-badge-pending">' + E(r.stage || '-') + '</span>';
 
             // Registration badge — render any status value the server returns
             var reg_val = r.registration || 'Blank';
@@ -1588,7 +1607,7 @@ crm_customization.AlessaManagementBDDashboard = class {
                           (reg_val === 'In Process' ? 'amb-badge-process' :
                           (reg_val === 'Pending Approval' ? 'amb-badge-pending' :
                           (reg_val === 'Blank' ? 'amb-badge-blank' : 'amb-badge-blank')));
-            var reg_badge = '<span class="amb-badge ' + reg_cls + '">' + reg_val + '</span>';
+            var reg_badge = '<span class="amb-badge ' + reg_cls + '">' + E(reg_val) + '</span>';
 
             // PQ badge — render any status value the server returns
             var pq_val = r.pq || 'Blank';
@@ -1597,7 +1616,7 @@ crm_customization.AlessaManagementBDDashboard = class {
                          (pq_val === 'Not Qualified' ? 'amb-badge-overdue' :
                          (pq_val === 'Pending Approval' ? 'amb-badge-pending' :
                          (pq_val === 'Blank' ? 'amb-badge-blank' : 'amb-badge-blank'))));
-            var pq_badge = '<span class="amb-badge ' + pq_cls + '">' + pq_val + '</span>';
+            var pq_badge = '<span class="amb-badge ' + pq_cls + '">' + E(pq_val) + '</span>';
 
             // Action status badge — use server-returned value exactly
             var act_badge;
@@ -1610,21 +1629,21 @@ crm_customization.AlessaManagementBDDashboard = class {
             } else if (r.action_status === 'Upcoming') {
                 act_badge = '<span class="amb-badge amb-badge-medium">Upcoming</span>';
             } else {
-                act_badge = '<span class="amb-badge amb-badge-blank">' + (r.action_status || 'No Due Date') + '</span>';
+                act_badge = '<span class="amb-badge amb-badge-blank">' + E(r.action_status || 'No Due Date') + '</span>';
             }
 
             tbody += '<tr>' +
-                '<td><a href="/app/customer/' + encodeURIComponent(r.client) + '" style="color: #2563eb; font-weight: 600; text-decoration: none;">' + r.client + '</a></td>' +
-                '<td>' + r.scope + '</td>' +
-                '<td>' + r.owner + '</td>' +
+                '<td><a href="/app/customer/' + encodeURIComponent(r.client) + '" style="color: #2563eb; font-weight: 600; text-decoration: none;">' + E(r.client) + '</a></td>' +
+                '<td>' + E(r.scope) + '</td>' +
+                '<td>' + E(r.owner) + '</td>' +
                 '<td>' + prio_badge + '</td>' +
                 '<td>' + stage_badge + '</td>' +
                 '<td>' + reg_badge + '</td>' +
                 '<td>' + pq_badge + '</td>' +
-                '<td>' + (r.last_followup || '-') + '</td>' +
-                '<td>' + (r.next_action || '-') + '</td>' +
-                '<td>' + r.target_date + '</td>' +
-                '<td><b>' + (r.days_to_due !== '' && r.days_to_due !== null && r.days_to_due !== undefined ? r.days_to_due : '-') + '</b></td>' +
+                '<td>' + E(r.last_followup || '-') + '</td>' +
+                '<td>' + E(r.next_action || '-') + '</td>' +
+                '<td>' + E(r.target_date) + '</td>' +
+                '<td><b>' + E(r.days_to_due !== '' && r.days_to_due !== null && r.days_to_due !== undefined ? r.days_to_due : '-') + '</b></td>' +
                 '<td>' + act_badge + '</td>' +
                 '</tr>';
         });
@@ -1716,10 +1735,11 @@ crm_customization.AlessaManagementBDDashboard = class {
 
         var start = (this.current_page - 1) * this.page_length;
         var page_rows = rows.slice(start, start + this.page_length);
+        var E = crm_customization.amb_esc;
         var html = '<table class="amb-data-table"><thead><tr>';
         cols.forEach(function(c) {
             var label = typeof c === 'object' ? (c.label || c.fieldname) : c;
-            html += '<th>' + label + '</th>';
+            html += '<th>' + E(label) + '</th>';
         });
         html += '</tr></thead><tbody>';
 
@@ -1738,9 +1758,9 @@ crm_customization.AlessaManagementBDDashboard = class {
                 var linkable = fieldtype === 'Link' && options && frappe.utils.get_form_link && key !== 'request_category';
                 if (val !== null && val !== undefined && val !== '' && linkable) {
                     var href = frappe.utils.get_form_link(options, String(val));
-                    html += '<td><a href="' + href + '" style="color: #2563eb; font-weight: 600; text-decoration: none;">' + val + '</a></td>';
+                    html += '<td><a href="' + E(href) + '" style="color: #2563eb; font-weight: 600; text-decoration: none;">' + E(val) + '</a></td>';
                 } else {
-                    html += '<td>' + (val !== null && val !== undefined ? val : '') + '</td>';
+                    html += '<td>' + E(val) + '</td>';
                 }
             });
             html += '</tr>';
@@ -2042,7 +2062,9 @@ crm_customization.AlessaManagementBDDashboard = class {
                 if (!records.length) return;
                 var csv = 'CLIENT,SCOPE,OWNER,PRIORITY,STAGE,REGISTRATION,PQ,LAST FOLLOW-UP,NEXT ACTION,TARGET DATE,DAYS TO DUE,ACTION STATUS\n';
                 records.forEach(function(r) {
-                    csv += `"${r.client}","${r.scope}","${r.owner}","${r.priority}","${r.stage}","${r.registration}","${r.pq}","${r.last_followup}","${r.next_action}","${r.target_date}","${r.days_to_due}","${r.action_status}"\n`;
+                    csv += [r.client, r.scope, r.owner, r.priority, r.stage, r.registration, r.pq,
+                        r.last_followup, r.next_action, r.target_date, r.days_to_due, r.action_status]
+                        .map(crm_customization.amb_csv_cell).join(',') + '\n';
                 });
                 var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
                 var link = document.createElement('a');
@@ -2059,13 +2081,12 @@ crm_customization.AlessaManagementBDDashboard = class {
             cols.forEach(function(c) {
                 headers.push(typeof c === 'object' ? (c.label || c.fieldname || '') : c);
             });
-            var csvLines = [headers.map(function(h) { return '"' + String(h).replace(/"/g, '""') + '"'; }).join(',')];
+            var csvLines = [headers.map(crm_customization.amb_csv_cell).join(',')];
             rows.forEach(function(row) {
                 var line = cols.map(function(c) {
                     var key = typeof c === 'object' ? c.fieldname : c;
                     var val = (row && row[key] !== undefined && row[key] !== null) ? row[key] : (Array.isArray(row) ? row[cols.indexOf(c)] : '');
-                    val = String(val).replace(/"/g, '""');
-                    return '"' + val + '"';
+                    return crm_customization.amb_csv_cell(val);
                 });
                 csvLines.push(line.join(','));
             });

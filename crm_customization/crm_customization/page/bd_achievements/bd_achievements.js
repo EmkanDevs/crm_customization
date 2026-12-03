@@ -19,12 +19,18 @@ crm_customization.load_chartjs = function() {
     return new Promise((resolve) => {
         if (window.Chart) { resolve(); return; }
         var script = document.createElement('script');
+        // Pinned version with Subresource Integrity: the browser refuses the
+        // file if the CDN serves anything other than these exact bytes.
         script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+        script.integrity = 'sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g';
+        script.crossOrigin = 'anonymous';
         script.onload = resolve;
         script.onerror = () => {
             // Fallback to unpkg
             var s2 = document.createElement('script');
-            s2.src = 'https://unpkg.com/chart.js@4.4.0/dist/chart.umd.min.js';
+            s2.src = 'https://unpkg.com/chart.js@4.4.0/dist/chart.umd.js';
+            s2.integrity = 'sha384-FcQlsUOd0TJjROrBxhJdUhXTUgNJQxTMcxZe6nHbaEfFL1zjQ+bq/uRoBQxb0KMo';
+            s2.crossOrigin = 'anonymous';
             s2.onload = resolve;
             s2.onerror = resolve; // resolve anyway to avoid hanging
             document.head.appendChild(s2);
@@ -720,7 +726,7 @@ crm_customization.BDAchievementsDashboard = class {
         container.innerHTML = top.map((item, i) => `
             <div class="bda-rank-row">
                 <span class="bda-rank-num">${i + 1}</span>
-                <span class="bda-rank-name">${item.company || ''}</span>
+                <span class="bda-rank-name">${this.esc(item.company)}</span>
                 <div class="bda-rank-bar-wrap">
                     <div class="bda-rank-bar bda-bar-blue" style="width:${Math.round((item.count / max) * 100)}%"></div>
                 </div>
@@ -745,7 +751,7 @@ crm_customization.BDAchievementsDashboard = class {
         container.innerHTML = top.map((item, i) => `
             <div class="bda-rank-row">
                 <span class="bda-rank-num">${i + 1}</span>
-                <span class="bda-rank-name">${item.client || ''}</span>
+                <span class="bda-rank-name">${this.esc(item.client)}</span>
                 <div class="bda-rank-bar-wrap">
                     <div class="bda-rank-bar" style="width:${Math.round((item.count / max) * 100)}%;background:${CLIENT_COLORS[i % CLIENT_COLORS.length]}"></div>
                 </div>
@@ -775,7 +781,7 @@ crm_customization.BDAchievementsDashboard = class {
             var s = SECTOR_STYLES[i % SECTOR_STYLES.length];
             return `
             <div class="bda-sector-row" style="background:${s.bg}">
-                <span class="bda-sector-name" style="color:${s.text}">${item.sector || ''}</span>
+                <span class="bda-sector-name" style="color:${s.text}">${this.esc(item.sector)}</span>
                 <div class="bda-sector-bar-wrap">
                     <div class="bda-sector-bar" style="width:${Math.round((item.count / max) * 100)}%;background:${s.bar}"></div>
                 </div>
@@ -909,26 +915,26 @@ crm_customization.BDAchievementsDashboard = class {
 
         tbody.innerHTML = pageData.map(item => {
             var ach = (item.achievement || '');
-            var achDisplay = ach.length > 80 ? ach.substring(0, 80) + '...' : ach;
+            var achDisplay = this.esc(ach.length > 80 ? ach.substring(0, 80) + '...' : ach);
             var achHtml = item.name
-                ? `<a href="/app/bd-achievements/${item.name}" target="_blank" class="bda-ach-link" title="${ach.replace(/"/g, '&quot;')}">${achDisplay}</a>`
+                ? `<a href="/app/bd-achievements/${encodeURIComponent(item.name)}" target="_blank" rel="noopener" class="bda-ach-link" title="${this.esc(ach)}">${achDisplay}</a>`
                 : achDisplay;
 
             var section = item.sections || '';
             var sStyle = SECTION_COLORS[section] || { bg: '#f3f4f6', text: '#374151' };
             var sectionHtml = section
-                ? `<span class="bda-section-badge" style="background:${sStyle.bg};color:${sStyle.text}">${section}</span>`
+                ? `<span class="bda-section-badge" style="background:${sStyle.bg};color:${sStyle.text}">${this.esc(section)}</span>`
                 : '<span style="color:#adb5bd">-</span>';
 
             return `<tr>
-                <td>${item.date || ''}</td>
-                <td>${item.year || ''}</td>
-                <td>${item.company || ''}</td>
-                <td>${item.client || ''}</td>
+                <td>${this.esc(item.date)}</td>
+                <td>${this.esc(item.year)}</td>
+                <td>${this.esc(item.company)}</td>
+                <td>${this.esc(item.client)}</td>
                 <td class="bda-ach-cell">${achHtml}</td>
                 <td>${sectionHtml}</td>
-                <td>${item.vendor_no || '-'}</td>
-                <td class="bda-sector-cell">${item.sector || '-'}</td>
+                <td>${this.esc(item.vendor_no || '-')}</td>
+                <td class="bda-sector-cell">${this.esc(item.sector || '-')}</td>
             </tr>`;
         }).join('');
     }

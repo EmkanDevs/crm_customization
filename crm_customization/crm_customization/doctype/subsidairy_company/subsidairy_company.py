@@ -5,9 +5,14 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import getdate
 
+from crm_customization.crm_customization.doctype.subsidairy_company_task_register.subsidairy_company_task_register import (
+	set_serial_numbers,
+)
+
 
 class SubsidairyCompany(Document):
 	def validate(self):
+		set_serial_numbers(self)
 		self.set_request_raised_date()
 
 	def set_request_raised_date(self):

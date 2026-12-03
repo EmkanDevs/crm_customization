@@ -139,16 +139,18 @@ crm_customization.BDCCSubsidiaryCompany = class {
 									<thead>
 										<tr>
 											<th>No.</th>
+											<th>Serial Number</th>
 											<th>Client</th>
 											<th>Status</th>
 											<th>BD Task</th>
 											<th>Stage</th>
 											<th>Registration</th>
+											<th>Assigned To</th>
 											<th>Actions</th>
 										</tr>
 									</thead>
 									<tbody id="sc-task-tbody">
-										<tr class="sc-no-data-row"><td colspan="7">No task rows yet. Submit a Business Request to show it here.</td></tr>
+										<tr class="sc-no-data-row"><td colspan="9">No task rows yet. Submit a Business Request to show it here.</td></tr>
 									</tbody>
 								</table>
 							</div>
@@ -546,7 +548,7 @@ this._saved_doc = '';
 		const tbody = document.getElementById('sc-task-tbody');
 		if (!tbody) return;
 		if (!this._task_rows || this._task_rows.length === 0) {
-			tbody.innerHTML = `<tr class="sc-no-data-row"><td colspan="7">No task rows yet. Submit a Business Request to show it here.</td></tr>`;
+			tbody.innerHTML = `<tr class="sc-no-data-row"><td colspan="9">No task rows yet. Submit a Business Request to show it here.</td></tr>`;
 			return;
 		}
 
@@ -556,7 +558,9 @@ this._saved_doc = '';
 		tbody.innerHTML = this._task_rows.map((row, idx) => `
 			<tr data-idx="${idx}">
 				<td class="sc-row-num">${idx + 1}</td>
+				<td>${esc(row.serial_number) || `<span class="text-muted">${__('On save')}</span>`}</td>
 				${visible.map(c => `<td>${esc(row[c.field])}</td>`).join('')}
+				<td>${esc(row.assigned_to)}</td>
 				<td class="sc-actions-cell">
 					<button type="button" class="sc-edit-row-btn" data-action="edit-row">Edit</button>
 					<button type="button" class="sc-remove-row-btn" data-action="remove-row">Delete</button>
@@ -583,43 +587,8 @@ this._saved_doc = '';
 	}
 
 	_task_field_dfs() {
-		const sel = (opts) => ['', ...opts].join('\n');
-		return [
-			{ fieldname: 'client', label: __('Client'), fieldtype: 'Link', options: 'Customer' },
-			{ fieldname: 'bd_task', label: __('BD Task'), fieldtype: 'Data' },
-			{ fieldtype: 'Column Break' },
-			{ fieldname: 'category', label: __('Category'), fieldtype: 'Link', options: 'BD Request Category' },
-			{ fieldname: 'vendor_no', label: __('Vendor No'), fieldtype: 'Data' },
-			{ fieldtype: 'Section Break' },
-			{ fieldname: 'status', label: __('Status'), fieldtype: 'Select', options: sel(['Not Started','Not Qualified','Pending Approval','Waiting for the Request Approval','Pending Submission','Pending Re-Submission','In Process','On Hold','Qualified','Completed','Rejected','Under Qualification','Cancelled']) },
-			{ fieldname: 'reason', label: __('Reason'), fieldtype: 'Data' },
-			{ fieldname: 'expires_on', label: __('Expires On'), fieldtype: 'Date' },
-			{ fieldtype: 'Column Break' },
-			{ fieldname: 'stage', label: __('Stage'), fieldtype: 'Select', options: sel(['Registration','Prequalification','PQ Project','RFQ Invitation']) },
-			{ fieldname: 'service_in_sap', label: __('Service in SAP'), fieldtype: 'Data' },
-			{ fieldtype: 'Section Break' },
-			{ fieldname: 'acl_msa', label: __('ACL - MSA'), fieldtype: 'Data' },
-			{ fieldname: 'gbs', label: __('GBS'), fieldtype: 'Data' },
-			{ fieldtype: 'Column Break' },
-			{ fieldname: 'p_q', label: __('PQ'), fieldtype: 'Select', options: sel(['Yes','No']) },
-			{ fieldname: 'pq_project', label: __('PQ Project'), fieldtype: 'Select', options: sel(['Yes','No']) },
-			{ fieldtype: 'Section Break' },
-			{ fieldname: 'project_name', label: __('Project Name'), fieldtype: 'Link', options: 'Project' },
-			{ fieldname: 'registration_status', label: __('Registration Status'), fieldtype: 'Select', options: sel(['Pending','In Process','Pending Approval','Registered']) },
-			{ fieldtype: 'Column Break' },
-			{ fieldname: 'reg', label: __('Registration'), fieldtype: 'Select', options: sel(['In Process','Pending','Pending Approval','Projects Only','Yes']) },
-			{ fieldtype: 'Section Break', label: __('Request Details') },
-			{ fieldname: 'bd_task_reference', label: __('BD Task Reference'), fieldtype: 'Link', options: 'Business Request' },
-			{ fieldname: 'request_raised_date', label: __('Request Raised Date'), fieldtype: 'Date', description: __('Fetched from the BD Task Reference. Enter manually if no reference is selected.') },
-			{ fieldname: 'date_received', label: __('Date Received'), fieldtype: 'Date' },
-			{ fieldtype: 'Column Break' },
-			{ fieldname: 'expected_completion_date', label: __('Expected Completion Date'), fieldtype: 'Date' },
-			{ fieldname: 'submission_date', label: __('Submission Date'), fieldtype: 'Date' },
-			{ fieldtype: 'Section Break', label: __('Follow-up') },
-			{ fieldname: 'type_of_follow_up', label: __('Type of Follow-up'), fieldtype: 'Select', options: sel(['Email','Phone','Meeting','Face to Face','LinkedIn','WhatsApp','Other']) },
-			{ fieldtype: 'Column Break' },
-			{ fieldname: 'feedback', label: __('Feedback'), fieldtype: 'Data' },
-		];
+		// Shared with the BD Task Center page (bd_task_fields.js).
+		return crm_customization.bd_task_field_dfs();
 	}
 
 	open_task_row_dialog(idx) {
@@ -632,10 +601,11 @@ this._saved_doc = '';
 			fields: dfs,
 			primary_action_label: __('Save'),
 			primary_action: (values) => {
-				const saved = {};
-				dfs.forEach((f) => { if (f.fieldname) saved[f.fieldname] = ''; });
+				// Start from the existing row so its name and Serial Number survive the edit.
+				const saved = is_new ? {} : Object.assign({}, row);
+				dfs.forEach((f) => { if (f.fieldname && f.fieldname !== 'serial_number') saved[f.fieldname] = ''; });
 				Object.keys(values || {}).forEach((k) => {
-					if (Object.prototype.hasOwnProperty.call(saved, k)) saved[k] = values[k];
+					if (k !== 'serial_number' && Object.prototype.hasOwnProperty.call(saved, k)) saved[k] = values[k];
 				});
 				if (is_new) {
 					this._task_rows.push(saved);
@@ -654,13 +624,11 @@ this._saved_doc = '';
 			const ref = d.get_value('bd_task_reference');
 			if (!ref) return;
 			if (ref === row.bd_task_reference && d.get_value('request_raised_date')) return;
-			frappe.db.get_value('Business Request', ref, ['request_date', 'creation']).then((r) => {
-				const br = (r && r.message) || {};
-				const date = br.request_date || (br.creation ? br.creation.split(' ')[0] : null);
-				if (date && d.get_value('bd_task_reference') === ref) {
-					d.set_value('request_raised_date', date);
-				}
-			});
+			crm_customization.bd_task_fetch_request_date(
+				ref,
+				(date) => d.set_value('request_raised_date', date),
+				() => d.get_value('bd_task_reference') === ref,
+			);
 		};
 		d.set_values(row);
 		d.show();
@@ -691,6 +659,8 @@ this._saved_doc = '';
 			{ label: 'Submission Date',   field: 'submission_date' },
 			{ label: 'Type of Follow-up', field: 'type_of_follow_up' },
 			{ label: 'Feedback',          field: 'feedback' },
+			{ label: 'Assigned To',       field: 'assigned_to' },
+			{ label: 'Serial Number',     field: 'serial_number' },
 		];
 	}
 

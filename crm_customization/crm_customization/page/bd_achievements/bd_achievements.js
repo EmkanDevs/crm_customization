@@ -489,15 +489,17 @@ crm_customization.BDAchievementsDashboard = class {
             }
         });
         // Store all achievements for pagination
+        // The server sends one page at a time. Prev/Next ask it for the next page.
         this._all_achievements = data.achievements || [];
+        this._ach_total = data.achievements_total || 0;
         this._ach_page = 1;
-        this._ach_page_size = 20;
+        this._ach_page_size = data.achievements_page_size || 20;
         this.render_recent_achievements();
         // Bind pagination buttons
         var prevBtn = document.getElementById('bda-prev-btn');
         var nextBtn = document.getElementById('bda-next-btn');
-        if (prevBtn) prevBtn.onclick = () => { if (this._ach_page > 1) { this._ach_page--; this.render_recent_achievements(); } };
-        if (nextBtn) nextBtn.onclick = () => { var pages = Math.ceil(this._all_achievements.length / this._ach_page_size); if (this._ach_page < pages) { this._ach_page++; this.render_recent_achievements(); } };
+        if (prevBtn) prevBtn.onclick = () => this.load_achievements_page(this._ach_page - 1);
+        if (nextBtn) nextBtn.onclick = () => this.load_achievements_page(this._ach_page + 1);
     }
 
     set_text(id, value) {
@@ -885,6 +887,22 @@ crm_customization.BDAchievementsDashboard = class {
         });
     }
 
+    load_achievements_page(page) {
+        var pages = Math.max(1, Math.ceil((this._ach_total || 0) / this._ach_page_size));
+        if (page < 1 || page > pages) return;
+        var request = this._ach_request = (this._ach_request || 0) + 1;
+        frappe.call({
+            method: 'crm_customization.crm_customization.page.bd_achievements.bd_achievements.get_achievements_page',
+            args: { filters: this.get_filters(), page: page },
+            callback: (r) => {
+                if (request !== this._ach_request) return;
+                this._all_achievements = r.message || [];
+                this._ach_page = page;
+                this.render_recent_achievements();
+            }
+        });
+    }
+
     render_recent_achievements() {
 
         var data = this._all_achievements || [];
@@ -894,8 +912,7 @@ crm_customization.BDAchievementsDashboard = class {
 
         var pageSize = this._ach_page_size || 20;
         var page = this._ach_page || 1;
-        var totalPages = Math.max(1, Math.ceil(data.length / pageSize));
-        if (page > totalPages) page = this._ach_page = 1;
+        var totalPages = Math.max(1, Math.ceil((this._ach_total || 0) / pageSize));
 
         if (pageInfo) pageInfo.textContent = `Page ${page} / ${totalPages}`;
 
@@ -910,8 +927,7 @@ crm_customization.BDAchievementsDashboard = class {
             'Qualification':{ bg: '#ede9fe', text: '#5b21b6' },
         };
 
-        var start = (page - 1) * pageSize;
-        var pageData = data.slice(start, start + pageSize);
+        var pageData = data;
 
         tbody.innerHTML = pageData.map(item => {
             var ach = (item.achievement || '');
@@ -1017,8 +1033,7 @@ crm_customization.BDAchievementsDashboard = class {
     }
 
     download_records_preview() {
-        var records = this._all_achievements || [];
-        if (!records.length) {
+        if (!this._ach_total) {
             frappe.msgprint({ title: __('Info'), message: __('No records available to export.'), indicator: 'blue' });
             return;
         }

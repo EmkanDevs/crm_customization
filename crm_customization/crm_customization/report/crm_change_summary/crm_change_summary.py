@@ -203,30 +203,3 @@ def get_conditions(filters):
 def ignore_field(fieldname):
     ignore_list = {"modified", "creation", "owner", "modified_by", "docstatus"}
     return fieldname in ignore_list
-
-
-# ── Called automatically by bench migrate ────────────────────────────────────
-# Adds indexes that are not present in the standard tabVersion table but are
-# required for this report to be performant:
-#
-#   1. Composite (ref_doctype, creation) — the two most-used WHERE columns
-#      together.  Covers the common "show all changes for DocType X in
-#      date range Y" query in a single index scan.
-#
-#   2. owner — needed only when the optional User filter is applied.
-#      Lower priority; add if your users filter by owner often.
-#
-# Run manually after deploying: bench --site <site> migrate
-# ─────────────────────────────────────────────────────────────────────────────
-def on_doctype_update():
-    # Composite index: ref_doctype + creation
-    # This is the most impactful index for this report because every query
-    # always filters ref_doctype first and then ranges on creation.
-    frappe.db.add_index("Version", ["ref_doctype", "creation"])
-
-    # Composite index: ref_doctype + docname
-    # Useful when filtering by a specific document name.
-    frappe.db.add_index("Version", ["ref_doctype", "docname"])
-
-    # Single-column index on owner for user-based filtering.
-    frappe.db.add_index("Version", ["owner"])

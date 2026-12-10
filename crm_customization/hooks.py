@@ -152,6 +152,8 @@ scheduler_events = {
         "crm_customization.crm_customization.doctype.document_expiration.document_expiration.check_document_expiration"
     ]
 }
+
+after_migrate = ["crm_customization.setup.indexes.add_version_indexes"]
 # scheduler_events = {
 # 	"all": [
 # 		"crm_customization.tasks.all"

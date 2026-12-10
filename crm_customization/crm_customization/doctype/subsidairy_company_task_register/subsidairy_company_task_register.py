@@ -34,17 +34,26 @@ def set_serial_numbers(parent_doc):
 	for df in parent_doc.meta.get_table_fields():
 		if df.options == "Subsidairy Company Task Register":
 			rows.extend(parent_doc.get(df.fieldname) or [])
+	taken = _serials_used_elsewhere(rows, parent_doc.name)
 	for row in rows:
 		serial = (row.get("serial_number") or "").strip()
-		if serial and serial not in seen and not _used_elsewhere(serial, parent_doc.name):
+		if serial and serial not in seen and serial not in taken:
 			row.serial_number = serial
 		else:
 			row.serial_number = next_serial_number()
 		seen.add(row.serial_number)
 
 
-def _used_elsewhere(serial, parent_name):
-	return frappe.db.exists(
-		"Subsidairy Company Task Register",
-		{"serial_number": serial, "parent": ("!=", parent_name or "")},
+def _serials_used_elsewhere(rows, parent_name):
+	"""Serials of these rows that belong to another parent. One query for all rows."""
+	serials = {(row.get("serial_number") or "").strip() for row in rows}
+	serials.discard("")
+	if not serials:
+		return set()
+	return set(
+		frappe.get_all(
+			"Subsidairy Company Task Register",
+			filters={"serial_number": ("in", list(serials)), "parent": ("!=", parent_name or "")},
+			pluck="serial_number",
+		)
 	)

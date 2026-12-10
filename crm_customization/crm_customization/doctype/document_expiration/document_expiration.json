@@ -19,7 +19,8 @@
   "subsidairy_company",
   "expires_in_days",
   "column_break_aaem",
-  "remark"
+  "remark",
+  "last_reminder_sent"
  ],
  "fields": [
   {
@@ -106,6 +107,14 @@
    "fieldname": "remark",
    "fieldtype": "Small Text",
    "label": "Remark"
+  },
+  {
+   "description": "Set when the expiry reminder email is queued. Cleared when the reminder period changes.",
+   "fieldname": "last_reminder_sent",
+   "fieldtype": "Date",
+   "label": "Last Reminder Sent",
+   "no_copy": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,

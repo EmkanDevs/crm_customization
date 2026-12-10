@@ -1695,15 +1695,21 @@ crm_customization.AlessaManagementBDDashboard = class {
 
     load_query_report(report_name, container_id) {
         var me = this;
+        // The same report with the same filters can be asked for twice in a row
+        // (filter change plus dashboard callback). Skip the duplicate while one is running.
+        var report_filters = me.get_report_filters(report_name);
+        var request_key = report_name + '|' + JSON.stringify(report_filters);
+        if (this._report_inflight_key === request_key) return;
+        this._report_inflight_key = request_key;
         var request_seq = ++this._report_request_seq;
         this.active_report = null;
         this.current_page = 1;
         this.update_table_pagination(0, 'report records');
         $(container_id).html('<div style="padding: 20px; text-align: center; color: #64748b;">Loading report data...</div>');
 
-        frappe.call({
+        var report_call = frappe.call({
             method: 'frappe.desk.query_report.run',
-            args: { report_name: report_name, filters: me.get_report_filters(report_name) },
+            args: { report_name: report_name, filters: report_filters },
             callback: function(r) {
                 if (request_seq !== me._report_request_seq ||
                     (report_name === 'Registration and Qualification' && me.active_tab !== 'registration_qualification') ||
@@ -1725,6 +1731,11 @@ crm_customization.AlessaManagementBDDashboard = class {
                 me.render_query_report_table();
             }
         });
+        if (report_call && report_call.always) {
+            report_call.always(function() {
+                if (me._report_inflight_key === request_key) me._report_inflight_key = null;
+            });
+        }
     }
 
     render_query_report_table() {

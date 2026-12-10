@@ -148,14 +148,28 @@ def _milestone_dates(raw):
     return dates
 
 
+_BR_LINK_FIELDS = (
+    "business_request", "bd_request", "br_name",
+    "reference", "business_request_no", "br_link",
+)
+
+# Task Register columns that to_canonical_row reads. Anything not in the
+# DocType (older or newer sites) is dropped by _task_fields().
+_TASK_FIELDS = (
+    "name", "parent", "creation", "owner", "client", "bd_task", "reg",
+    "registration_status", "p_q", "status", "stage", "category", "priority",
+    "custom__priority", "assigned_to", "member_full_name", "member",
+    "last_follow_up", "last_followup", "follow_up_date", "next_action",
+    "expires_on", "registration_approval_date", "pq_approval_date",
+    "rfq_received_date", "vendor_no", "pq_project",
+) + ACTIVITY_DATE_FIELDS + _BR_LINK_FIELDS
+
+
 def _resolve_linked_business_request(raw, br_by_name):
     """Return the Business Request explicitly linked on the child row, if any."""
     if not br_by_name:
         return None
-    for link_field in (
-        "business_request", "bd_request", "br_name",
-        "reference", "business_request_no", "br_link",
-    ):
+    for link_field in _BR_LINK_FIELDS:
         key = norm_lower(getattr(raw, link_field, None))
         if key and key in br_by_name:
             return br_by_name[key]
@@ -282,8 +296,24 @@ _BR_FIELDS = [
 ]
 
 
-def _fetch_business_request_index(filters):
-    br_filters = {}
+def _task_fields():
+    """Only the Task Register columns the dashboard reads, not every column."""
+    columns = set(frappe.get_meta("Subsidairy Company Task Register").get_valid_columns())
+    return [field for field in dict.fromkeys(_TASK_FIELDS) if field in columns]
+
+
+def _fetch_business_request_index(filters, tasks):
+    """Index the Business Requests that task rows link to, keyed by lower-case name."""
+    linked_names = {
+        value
+        for task in tasks
+        for link_field in _BR_LINK_FIELDS
+        if (value := norm(getattr(task, link_field, None)))
+    }
+    if not linked_names:
+        return {}
+
+    br_filters = {"name": ("in", list(linked_names))}
     cust = norm(filters.get("customer"))
     sub = norm(filters.get("subsidiary_company"))
     if cust and not is_all(cust):
@@ -318,12 +348,12 @@ def build_canonical_rows(filters):
 
     tasks = frappe.get_list(
         "Subsidairy Company Task Register",
-        fields=["*"],
+        fields=_task_fields(),
         filters=db_filters,
         parent_doctype="Subsidairy Company",
         limit_page_length=0,
     )
-    br_by_name = _fetch_business_request_index(filters)
+    br_by_name = _fetch_business_request_index(filters, tasks)
 
     rows = []
     seen = set()

@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 
 import frappe
-from frappe.utils import today, getdate
+from frappe.utils import add_months, cint, get_first_day, getdate, today
 
 _PLAIN_NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
 
@@ -34,55 +34,58 @@ def _build_filters(filters):
         achievement_filters.append(["date", "<=", filters["to_date"]])
 
     if filters.get("sector"):
-        parents = frappe.get_list(
-            "Multiselect Sector",
-            filters={"sector": filters["sector"], "parenttype": "BD Achievements"},
-            parent_doctype="BD Achievements",
-            pluck="parent",
-            limit_page_length=0,
-        )
-        if not parents:
-            return None
-        achievement_filters.append(["name", "in", list(set(parents))])
+        # Child-table filter: Frappe joins it, so no big list of names is built.
+        achievement_filters.append(["Multiselect Sector", "sector", "=", filters["sector"]])
 
     return achievement_filters
 
-def _query_achievements(achievement_filters):
-    """Query BD Achievement records and attach sector names for table display."""
+ACHIEVEMENT_FIELDS = [
+    "name", "company", "year", "client", "date", "month", "month_no",
+    "quarter", "sections", "vendor_no", "achievement", "creation",
+]
+ACHIEVEMENTS_PAGE_SIZE = 20
+
+
+def _query_achievements(achievement_filters, attach_sectors=True, limit_start=0, page_length=0):
+    """Query BD Achievement records. page_length 0 means all records."""
     if achievement_filters is None:
         return []
 
     achievements = frappe.get_list(
         "BD Achievements",
-        fields=[
-            "name", "company", "year", "client", "date", "month", "month_no",
-            "quarter", "sections", "vendor_no", "achievement", "creation",
-        ],
+        fields=ACHIEVEMENT_FIELDS,
         filters=achievement_filters,
         order_by="date desc",
+        limit_start=limit_start,
+        limit_page_length=page_length,
+    )
+    if attach_sectors:
+        _attach_sectors(achievements)
+    return achievements
+
+
+def _attach_sectors(achievements):
+    """Add a comma-separated `sector` text to each record, for table display."""
+    if not achievements:
+        return
+
+    sector_rows = frappe.get_list(
+        "Multiselect Sector",
+        fields=["parent", "sector"],
+        filters={
+            "parent": ["in", [a.name for a in achievements]],
+            "parenttype": "BD Achievements",
+        },
+        parent_doctype="BD Achievements",
+        order_by="parent asc, idx asc",
         limit_page_length=0,
     )
-
-    if achievements:
-        sector_rows = frappe.get_list(
-            "Multiselect Sector",
-            fields=["parent", "sector"],
-            filters={
-                "parent": ["in", [a.name for a in achievements]],
-                "parenttype": "BD Achievements",
-            },
-            parent_doctype="BD Achievements",
-            order_by="parent asc, idx asc",
-            limit_page_length=0,
-        )
-        sector_map = defaultdict(list)
-        for row in sector_rows:
-            if row.sector:
-                sector_map[row.parent].append(row.sector)
-        for ach in achievements:
-            ach.sector = ", ".join(sector_map[ach.name])
-
-    return achievements
+    sector_map = defaultdict(list)
+    for row in sector_rows:
+        if row.sector:
+            sector_map[row.parent].append(row.sector)
+    for ach in achievements:
+        ach.sector = ", ".join(sector_map[ach.name])
 
 
 def _top_value(field, achievement_filters):
@@ -126,8 +129,10 @@ def get_dashboard_data(filters=None):
     filters = _normalize_filters(filters)
     achievement_filters = _build_filters(filters)
 
-    # Get all achievements (with sector names attached)
-    achievements = _query_achievements(achievement_filters)
+    # Stats use all matching rows. Sector text is only added to the table page.
+    achievements = _query_achievements(achievement_filters, attach_sectors=False)
+    first_page = achievements[:ACHIEVEMENTS_PAGE_SIZE]
+    _attach_sectors(first_page)
 
     # Calculate summary statistics
     total_achievements = len(achievements)
@@ -201,9 +206,23 @@ def get_dashboard_data(filters=None):
         "sector_breakdown": sector_breakdown,
         "quarter_view": quarter_view,
         "sections_breakdown": sections_breakdown,
-        "achievements": achievements  # All records for paginated preview
+        "achievements": first_page,
+        "achievements_total": total_achievements,
+        "achievements_page_size": ACHIEVEMENTS_PAGE_SIZE,
 
     }
+
+@frappe.whitelist(allow_guest=False)
+def get_achievements_page(filters=None, page=1):
+    """One page of the achievements table for the current filters."""
+    filters = _normalize_filters(filters)
+    page = max(cint(page), 1)
+    return _query_achievements(
+        _build_filters(filters),
+        limit_start=(page - 1) * ACHIEVEMENTS_PAGE_SIZE,
+        page_length=ACHIEVEMENTS_PAGE_SIZE,
+    )
+
 
 @frappe.whitelist(allow_guest=False)
 def export_records(filters=None):
@@ -264,12 +283,12 @@ def get_current_fiscal_year():
         return f"{year}-{year+1}"
 
 def get_monthly_trend(achievements, from_date=None, to_date=None):
-    """Get monthly trend data - always shows Jan 2025 to Dec 2026 (24 months)"""
-    from datetime import date
+    """Get monthly trend data for the filtered range.
 
-    # Fixed 24-month window: Jan 2025 → Dec 2026
-    start = date(2025, 1, 1)
-    end   = date(2026, 12, 1)
+    With no date filter it shows the last 24 months, ending this month.
+    """
+    end = get_first_day(to_date) if to_date else get_first_day(today())
+    start = get_first_day(from_date) if from_date else add_months(end, -23)
 
     # Build ordered month list with zero counts
     monthly_data = {}
@@ -277,10 +296,7 @@ def get_monthly_trend(achievements, from_date=None, to_date=None):
     while current <= end:
         month_key = current.strftime("%b '%y")
         monthly_data[month_key] = 0
-        if current.month == 12:
-            current = date(current.year + 1, 1, 1)
-        else:
-            current = date(current.year, current.month + 1, 1)
+        current = add_months(current, 1)
 
     # Count achievements per month
     for ach in achievements:
@@ -382,18 +398,15 @@ def get_filter_options():
     for field in ("year", "company", "client", "sections"):
         options[field] = _distinct_values("BD Achievements", field)
 
-    visible_names = frappe.get_list("BD Achievements", pluck="name", limit_page_length=0)
-    options["sector"] = (
-        _distinct_values(
-            "Multiselect Sector",
-            "sector",
-            filters={
-                "parent": ["in", visible_names],
-                "parenttype": "BD Achievements",
-            },
-            parent_doctype="BD Achievements",
-        )
-        if visible_names else []
+    # Join through the permitted parents instead of loading every name first.
+    options["sector"] = frappe.get_list(
+        "BD Achievements",
+        fields=["`tabMultiselect Sector`.sector"],
+        filters=[["Multiselect Sector", "sector", "!=", ""]],
+        distinct=True,
+        order_by="`tabMultiselect Sector`.sector asc",
+        pluck="sector",
+        limit_page_length=0,
     )
 
     return options

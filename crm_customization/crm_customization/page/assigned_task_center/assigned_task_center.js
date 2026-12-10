@@ -975,29 +975,16 @@ crm_customization.AssignedTaskCenter = class {
         // Build filters for task count queries
         var base_filters = me._build_filters();
 
-        // Count all statuses in parallel
-        var status_map = {
-            'total':          null,
-            'open':           'Open',
-            'working':        'Working',
-            'pending_review': 'Pending Review',
-            'completed':      'Completed'
-        };
+        // Two requests: one grouped count by status, plus the overdue count
+        // (it needs a date test that a status group cannot give).
+        var promises = [
+            me._count_by_status(base_filters),
+            me._count_overdue(base_filters)
+        ];
 
-        var promises = [];
-        var results  = {};
-
-        // Total count
-        promises.push(me._count_tasks(base_filters, null).then(function(n) { results.total = n; }));
-        promises.push(me._count_tasks(base_filters, 'Open').then(function(n) { results.open = n; }));
-        promises.push(me._count_tasks(base_filters, 'Working').then(function(n) { results.working = n; }));
-        promises.push(me._count_tasks(base_filters, 'Pending Review').then(function(n) { results.pending_review = n; }));
-        promises.push(me._count_tasks(base_filters, 'Completed').then(function(n) { results.completed = n; }));
-
-        // Overdue: exp_end_date < today AND status != Completed
-        promises.push(me._count_overdue(base_filters).then(function(n) { results.overdue = n; }));
-
-        Promise.all(promises).then(function() {
+        Promise.all(promises).then(function(counts) {
+            var results = counts[0];
+            results.overdue = counts[1];
             me._update_cards(results);
             $('#ptm-loading-indicator').text('No tasks found matching the current filters.').toggle(results.total === 0);
         }).catch(function() {
@@ -1026,16 +1013,35 @@ crm_customization.AssignedTaskCenter = class {
         return filters;
     }
 
-    _count_tasks(base_filters, status) {
-        var filters = base_filters.slice();
-        if (status) filters.push(['status', '=', status]);
-
+    _count_by_status(base_filters) {
         return new Promise(function(resolve) {
             frappe.call({
-                method: 'frappe.client.get_count',
-                args: { doctype: 'Task', filters: filters },
-                callback: function(r) { resolve((r && r.message) ? r.message : 0); },
-                error: function() { resolve(0); }
+                method: 'frappe.desk.reportview.get_list',
+                args: {
+                    doctype: 'Task',
+                    fields: ['status', 'count(name) as count'],
+                    filters: base_filters,
+                    group_by: 'status',
+                    limit_page_length: 0
+                },
+                callback: function(r) {
+                    var by_status = {};
+                    var total = 0;
+                    ((r && r.message) || []).forEach(function(row) {
+                        by_status[row.status] = row.count;
+                        total += row.count;
+                    });
+                    resolve({
+                        total: total,
+                        open: by_status['Open'] || 0,
+                        working: by_status['Working'] || 0,
+                        pending_review: by_status['Pending Review'] || 0,
+                        completed: by_status['Completed'] || 0
+                    });
+                },
+                error: function() {
+                    resolve({ total: 0, open: 0, working: 0, pending_review: 0, completed: 0 });
+                }
             });
         });
     }

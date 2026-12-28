@@ -26,7 +26,8 @@ class BusinessRequest(Document):
             "stage": stage
         })
 
-        # Save the document
+        # Save the document. The table is read only for users.
+        subsidairy_doc.flags.adding_business_request = True
         subsidairy_doc.save(ignore_permissions=True)
 
     def on_update(self):

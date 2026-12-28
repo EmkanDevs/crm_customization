@@ -54,7 +54,9 @@
    "fieldname": "task_registered",
    "fieldtype": "Table",
    "label": "Task Registered",
-   "options": "Subsidairy Company Task Register"
+   "no_copy": 1,
+   "options": "Subsidairy Company Task Register",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_djan",
@@ -65,7 +67,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-04-15 10:22:02.855503",
+ "modified": "2026-12-28 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Crm Customization",
  "name": "Subsidairy Company",

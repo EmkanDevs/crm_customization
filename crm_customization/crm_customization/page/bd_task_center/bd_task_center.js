@@ -4,7 +4,7 @@
 // BD Task Center: the Assigned Task Center layout for BD Tasks.
 //
 //   Left (25%):  Subsidiary Company -> Client -> BD Task tree
-//   Right (75%): the selected BD Task, editable, with Save
+//   Right (75%): the selected BD Task, read only (old BD tasks)
 //   Top:         summary cards by Stage (progress) and Overdue
 //
 // A BD Task is a row of Subsidairy Company > Task Registered. Rows are keyed
@@ -536,7 +536,7 @@ crm_customization.BDTaskRecordsPane = class extends crm_customization.BDCCListPa
 					<div id="btc-context-cards"></div>
 					<div id="btc-stage-track"></div>
 					<div id="btc-record-form">
-						<div class="btc-placeholder">${__('Select a BD Task on the left to view and edit it here.')}</div>
+						<div class="btc-placeholder">${__('Select a BD Task on the left to view it here.')}</div>
 					</div>
 				</section>
 			</div>
@@ -823,19 +823,18 @@ crm_customization.BDTaskRecordsPane = class extends crm_customization.BDCCListPa
 	build_form(rec) {
 		const $host = this.$panel.find('#btc-record-form').empty();
 		const $card = $('<div class="btc-form-card"></div>').appendTo($host);
-		const dfs = crm_customization.bd_task_field_dfs().map((df) => {
-			const d = Object.assign({}, df);
-			if (!rec.can_write && d.fieldname) d.read_only = 1;
-			return d;
-		});
+		const dfs = crm_customization.bd_task_field_dfs(!rec.can_write);
 
 		this._fg = new frappe.ui.FieldGroup({ fields: dfs, body: $card });
 		this._fg.make();
 		this._controls = this._fg.fields_dict;
 
 		const values = {};
-		dfs.forEach((df) => { if (df.fieldname) values[df.fieldname] = rec[df.fieldname] == null ? '' : rec[df.fieldname]; });
+		// Frappe gives section and column breaks a fieldname too, but they hold no value.
+		dfs.filter((df) => !df.fieldtype.endsWith('Break')).forEach((df) => { if (df.fieldname) values[df.fieldname] = rec[df.fieldname] == null ? '' : rec[df.fieldname]; });
+		delete values.follow_ups;
 		this.with_silent_changes(() => this._fg.set_values(values), 400);
+		crm_customization.bd_task_set_follow_ups(this._fg.fields_dict.follow_ups, rec.follow_ups);
 
 		// Stage drives the progress strip, so redraw it while editing.
 		this._fg.fields_dict.stage.df.onchange = () => this.render_stage_track(this._fg.get_value('stage'));
@@ -864,6 +863,11 @@ crm_customization.BDTaskRecordsPane = class extends crm_customization.BDCCListPa
 			if (!fn || fn === 'serial_number') return;
 			const ctrl = this._fg.fields_dict[fn];
 			if (!ctrl || typeof ctrl.get_value !== 'function' || ctrl.df.read_only) return;
+			if (fn === 'follow_ups') {
+				const dumped = crm_customization.bd_task_follow_ups_dump(ctrl.get_value());
+				if (dumped !== norm(this._record[fn])) out[fn] = dumped;
+				return;
+			}
 			const v = ctrl.get_value();
 			if (norm(v) !== norm(this._record[fn])) out[fn] = v == null ? '' : v;
 		});

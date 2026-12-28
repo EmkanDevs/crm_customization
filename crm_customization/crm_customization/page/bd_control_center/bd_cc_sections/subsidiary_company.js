@@ -133,7 +133,7 @@ crm_customization.BDCCSubsidiaryCompany = class {
 
 						<!-- Task Registered Table -->
 						<div class="sc-form-section">
-							<div class="sc-section-title">Task Registered</div>
+							<div class="sc-section-title">Task Registered <span class="sc-read-only-note">${__('Old BD tasks, read only')}</span></div>
 							<div class="sc-table-wrap">
 								<table class="sc-child-table">
 									<thead>
@@ -155,10 +155,8 @@ crm_customization.BDCCSubsidiaryCompany = class {
 								</table>
 							</div>
 							<div class="sc-add-row-bar">
-								<button class="sc-add-row-btn" id="sc-task-add-row">Add Row</button>
 								<div class="sc-table-actions">
 									<button class="sc-download-btn" id="sc-task-download">Download</button>
-									<button class="sc-upload-btn" id="sc-task-upload">Upload</button>
 								</div>
 							</div>
 						</div>
@@ -562,8 +560,7 @@ this._saved_doc = '';
 				${visible.map(c => `<td>${esc(row[c.field])}</td>`).join('')}
 				<td>${esc(row.assigned_to)}</td>
 				<td class="sc-actions-cell">
-					<button type="button" class="sc-edit-row-btn" data-action="edit-row">Edit</button>
-					<button type="button" class="sc-remove-row-btn" data-action="remove-row">Delete</button>
+					<button type="button" class="sc-edit-row-btn" data-action="view-row">${__('View')}</button>
 				</td>
 			</tr>
 		`).join('');
@@ -572,66 +569,19 @@ this._saved_doc = '';
 			const idx = parseInt($(e.currentTarget).closest('tr').data('idx'));
 			if (!isNaN(idx)) this.open_task_row_dialog(idx);
 		});
-
-		$(tbody).find('.sc-remove-row-btn').on('click', (e) => {
-			const idx = parseInt($(e.currentTarget).closest('tr').data('idx'));
-			this.remove_task_row(idx);
-		});
-	}
-
-	remove_task_row(idx) {
-		if (isNaN(idx) || idx < 0 || idx >= this._task_rows.length) return;
-		this._task_rows.splice(idx, 1);
-		this.mark_dirty();
-		this.render_task_table();
-	}
-
-	_task_field_dfs() {
-		// Shared with the BD Task Center page (bd_task_fields.js).
-		return crm_customization.bd_task_field_dfs();
 	}
 
 	open_task_row_dialog(idx) {
-		const is_new = (idx === null || idx === undefined);
-		const row = is_new ? {} : (this._task_rows[idx] || {});
-		const dfs = this._task_field_dfs();
+		const row = this._task_rows[idx] || {};
 		const d = new frappe.ui.Dialog({
-			title: is_new ? __('New Task Registered Row') : __('Edit Task Registered Row'),
+			title: __('Task Registered {0}', [frappe.utils.escape_html(row.serial_number || '')]),
 			size: 'large',
-			fields: dfs,
-			primary_action_label: __('Save'),
-			primary_action: (values) => {
-				// Start from the existing row so its name and Serial Number survive the edit.
-				const saved = is_new ? {} : Object.assign({}, row);
-				dfs.forEach((f) => { if (f.fieldname && f.fieldname !== 'serial_number') saved[f.fieldname] = ''; });
-				Object.keys(values || {}).forEach((k) => {
-					if (k !== 'serial_number' && Object.prototype.hasOwnProperty.call(saved, k)) saved[k] = values[k];
-				});
-				if (is_new) {
-					this._task_rows.push(saved);
-				} else {
-					this._task_rows[idx] = saved;
-				}
-				this.mark_dirty();
-				this.render_task_table();
-				d.hide();
-			},
+			// Shared with the BD Task Center page (bd_task_fields.js).
+			fields: crm_customization.bd_task_field_dfs(true),
 		});
-		// Fetch Request Raised Date from the selected Business Request
-		// (its Request Date, else its creation date). Skip when the stored
-		// reference is just being loaded and already has a date.
-		d.fields_dict.bd_task_reference.df.onchange = () => {
-			const ref = d.get_value('bd_task_reference');
-			if (!ref) return;
-			if (ref === row.bd_task_reference && d.get_value('request_raised_date')) return;
-			crm_customization.bd_task_fetch_request_date(
-				ref,
-				(date) => d.set_value('request_raised_date', date),
-				() => d.get_value('bd_task_reference') === ref,
-			);
-		};
-		d.set_values(row);
+		d.set_values(Object.assign({}, row, { follow_ups: undefined }));
 		d.show();
+		crm_customization.bd_task_set_follow_ups(d.fields_dict.follow_ups, row.follow_ups);
 	}
 
 	_task_table_columns() {
@@ -644,7 +594,7 @@ this._saved_doc = '';
 			{ label: 'Registration Status', field: 'registration_status' },
 			{ label: 'Service in SAP',    field: 'service_in_sap' },
 			{ label: 'PQ',                field: 'p_q' },
-			{ label: 'GBS',               field: 'gbs' },
+			{ label: 'Category Name',     field: 'gbs', old_label: 'GBS' },
 			{ label: 'ACL - MSA',         field: 'acl_msa' },
 			{ label: 'PQ Project',        field: 'pq_project' },
 			{ label: 'Project Name',      field: 'project_name' },
@@ -657,8 +607,6 @@ this._saved_doc = '';
 			{ label: 'Date Received',     field: 'date_received' },
 			{ label: 'Expected Completion Date', field: 'expected_completion_date' },
 			{ label: 'Submission Date',   field: 'submission_date' },
-			{ label: 'Type of Follow-up', field: 'type_of_follow_up' },
-			{ label: 'Feedback',          field: 'feedback' },
 			{ label: 'Assigned To',       field: 'assigned_to' },
 			{ label: 'Serial Number',     field: 'serial_number' },
 		];
@@ -671,12 +619,7 @@ this._saved_doc = '';
 			return;
 		}
 
-		const cols = this._task_table_columns();
-		const data = [['No.'].concat(cols.map(c => c.label))];
-		rows.forEach((row, i) => {
-			data.push([i + 1].concat(cols.map(c => (row[c.field] === null || row[c.field] === undefined) ? '' : String(row[c.field]))));
-		});
-
+		const data = new crm_customization.BDTaskTableExcel(this._task_table_columns(), rows).to_sheet();
 		frappe.call({
 			method: 'crm_customization.crm_customization.page.bd_control_center.bd_control_center.export_task_table',
 			args: { data },
@@ -691,50 +634,6 @@ this._saved_doc = '';
 			},
 			error: () => {
 				frappe.msgprint({ title: __('Error'), message: __('Failed to export Task Registered table.'), indicator: 'red' });
-			},
-		});
-	}
-
-	upload_task_table() {
-		new frappe.ui.FileUploader({
-			dialog_title: __('Upload Task Registered'),
-			allow_multiple: false,
-			as_dataurl: true,
-			restrictions: { allowed_file_types: ['.xlsx'] },
-			on_success: (file) => {
-				if (!file || !file.dataurl) return;
-				frappe.call({
-					method: 'crm_customization.crm_customization.page.bd_control_center.bd_control_center.read_task_table_upload',
-					args: { dataurl: file.dataurl, file_name: file.file_name || file.name || '' },
-					callback: (r) => {
-						const all = r.message || [];
-						let rows = all;
-						if (all.length) {
-							const first = (all[0] || []).map(v => String(v || '').trim().toLowerCase());
-							if (first[0] === 'no.' || first[1] === 'client') rows = all.slice(1);
-						}
-						if (!rows.length) {
-							frappe.msgprint({ title: __('Info'), message: __('The uploaded file has no data rows.'), indicator: 'blue' });
-							return;
-						}
-						const cols = this._task_table_columns();
-						this._task_rows = rows.map(row => {
-							const t = {};
-							cols.forEach((c, ci) => {
-								const v = (row[ci + 1] === null || row[ci + 1] === undefined) ? '' : String(row[ci + 1]).trim();
-								t[c.field] = v;
-							});
-							return t;
-						});
-this.render_task_table();
-					this.render_rfq_table();
-					this.mark_dirty();
-					frappe.show_alert({ message: __('{0} row(s) imported.', [this._task_rows.length]), indicator: 'green' });
-					},
-					error: () => {
-						frappe.msgprint({ title: __('Error'), message: __('Failed to read the uploaded file.'), indicator: 'red' });
-					},
-				});
 			},
 		});
 	}
@@ -897,19 +796,7 @@ this.render_task_table();
 			this.save_subsidiary();
 		});
 
-		$('#sc-task-add-row').on('click', () => {
-			this._task_rows.push({
-				client: '', status: '', bd_task: '', stage: '', reg: '',
-				registration_status: '', service_in_sap: '', p_q: '', gbs: '',
-				acl_msa: '', pq_project: '', project_name: '', vendor_no: '',
-				category: '', expires_on: ''
-			});
-			this.mark_dirty();
-			this.render_task_table();
-		});
-
 		$('#sc-task-download').on('click', () => this.download_task_table());
-		$('#sc-task-upload').on('click', () => this.upload_task_table());
 
 		$('#sc-rfq-add-row').on('click', () => {
 			this._rfq_rows.push({ subsidairy_company: '', from: '', rfq_requests: '', to: '' });

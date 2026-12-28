@@ -31,12 +31,14 @@ crm_customization.BD_TASK_STATUSES = [
 // Statuses that end a task, so it can no longer be overdue.
 crm_customization.BD_TASK_CLOSED_STATUSES = ['Completed', 'Qualified', 'Not Qualified', 'Rejected', 'Cancelled'];
 
+crm_customization.BD_TASK_FOLLOW_UP_TYPES = ['Email', 'Phone', 'Meeting', 'Face to Face', 'LinkedIn', 'WhatsApp', 'Other'];
+
 /**
  * Field definitions for a BD Task, in frappe.ui.Dialog / FieldGroup format.
  */
-crm_customization.bd_task_field_dfs = function () {
+crm_customization.bd_task_field_dfs = function (read_only) {
 	const sel = (opts) => ['', ...opts].join('\n');
-	return [
+	const dfs = [
 		{ fieldname: 'client', label: __('Client'), fieldtype: 'Link', options: 'Customer' },
 		{ fieldname: 'bd_task', label: __('BD Task'), fieldtype: 'Data' },
 		{ fieldtype: 'Column Break' },
@@ -50,8 +52,7 @@ crm_customization.bd_task_field_dfs = function () {
 		{ fieldname: 'stage', label: __('Stage'), fieldtype: 'Select', options: sel(crm_customization.BD_TASK_STAGES) },
 		{ fieldname: 'service_in_sap', label: __('Service in SAP'), fieldtype: 'Data' },
 		{ fieldtype: 'Section Break' },
-		{ fieldname: 'acl_msa', label: __('ACL - MSA'), fieldtype: 'Data' },
-		{ fieldname: 'gbs', label: __('GBS'), fieldtype: 'Data' },
+		{ fieldname: 'gbs', label: __('Category Name'), fieldtype: 'Data' },
 		{ fieldtype: 'Column Break' },
 		{ fieldname: 'p_q', label: __('PQ'), fieldtype: 'Select', options: sel(['Yes', 'No']) },
 		{ fieldname: 'pq_project', label: __('PQ Project'), fieldtype: 'Select', options: sel(['Yes', 'No']) },
@@ -70,10 +71,24 @@ crm_customization.bd_task_field_dfs = function () {
 		{ fieldname: 'expected_completion_date', label: __('Expected Completion Date'), fieldtype: 'Date' },
 		{ fieldname: 'submission_date', label: __('Submission Date'), fieldtype: 'Date' },
 		{ fieldtype: 'Section Break', label: __('Follow-up') },
-		{ fieldname: 'type_of_follow_up', label: __('Type of Follow-up'), fieldtype: 'Select', options: sel(['Email', 'Phone', 'Meeting', 'Face to Face', 'LinkedIn', 'WhatsApp', 'Other']) },
-		{ fieldtype: 'Column Break' },
-		{ fieldname: 'feedback', label: __('Feedback'), fieldtype: 'Data' },
+		{
+			fieldname: 'follow_ups', label: __('Follow-ups'), fieldtype: 'Table',
+			cannot_add_rows: 0, in_place_edit: 1, data: [],
+			fields: [
+				{ fieldname: 'type_of_follow_up', label: __('Type of Follow-up'), fieldtype: 'Select', in_list_view: 1, columns: 3, options: sel(crm_customization.BD_TASK_FOLLOW_UP_TYPES) },
+				{ fieldname: 'feedback', label: __('Feedback'), fieldtype: 'Data', in_list_view: 1, columns: 4 },
+				{ fieldname: 'follow_up_date', label: __('Date'), fieldtype: 'Date', in_list_view: 1, columns: 3 },
+			],
+		},
 	];
+	if (read_only) {
+		dfs.forEach((df) => {
+			if (!df.fieldname) return;
+			df.read_only = 1;
+			if (df.fieldtype === 'Table') Object.assign(df, { cannot_add_rows: 1, cannot_delete_rows: 1, in_place_edit: 0 });
+		});
+	}
+	return dfs;
 };
 
 /**
@@ -89,4 +104,34 @@ crm_customization.bd_task_fetch_request_date = function (ref, set, still_current
 		const date = br.request_date || (br.creation ? br.creation.split(' ')[0] : null);
 		if (date && (!still_current || still_current())) set(date);
 	});
+};
+
+// Follow-ups are stored on the task row as a JSON string; the Table field
+// works with an array of {type_of_follow_up, feedback, follow_up_date}.
+crm_customization.bd_task_follow_ups_parse = function (v) {
+	if (Array.isArray(v)) return v;
+	try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+};
+
+crm_customization.bd_task_follow_ups_dump = function (rows) {
+	const clean = (rows || [])
+		.map((r) => ({
+			type_of_follow_up: r.type_of_follow_up || '',
+			feedback: r.feedback || '',
+			follow_up_date: r.follow_up_date || '',
+		}))
+		.filter((r) => r.type_of_follow_up || r.feedback || r.follow_up_date);
+	return clean.length ? JSON.stringify(clean) : '';
+};
+
+// A Table control in a dialog or FieldGroup ignores set_value, so load the
+// follow-ups by giving the grid its data and redrawing it.
+crm_customization.bd_task_set_follow_ups = function (ctrl, value) {
+	if (!ctrl) return;
+	const rows = crm_customization.bd_task_follow_ups_parse(value).map((r, i) => (
+		Object.assign({}, r, { idx: i + 1, name: 'fu-' + (i + 1) })
+	));
+	ctrl.df.data = rows;
+	if (ctrl.grid) ctrl.grid.df.data = rows;
+	ctrl.refresh();
 };

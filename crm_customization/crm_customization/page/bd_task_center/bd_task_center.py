@@ -33,10 +33,10 @@ CLOSED_STATUSES = ("Completed", "Qualified", "Not Qualified", "Rejected", "Cance
 # Fields the page may change. Everything else on the row is left alone.
 EDITABLE_FIELDS = (
 	"client", "bd_task", "category", "vendor_no", "status", "reason", "expires_on",
-	"stage", "service_in_sap", "acl_msa", "gbs", "p_q", "pq_project", "project_name",
+	"stage", "service_in_sap", "gbs", "p_q", "pq_project", "project_name",
 	"registration_status", "reg", "bd_task_reference", "request_raised_date",
 	"date_received", "assigned_to", "expected_completion_date", "submission_date",
-	"type_of_follow_up", "feedback",
+	"follow_ups",
 )
 
 LIST_FIELDS = (
@@ -148,7 +148,8 @@ def _row_payload(doc, row):
 	data["client_name"] = (
 		frappe.db.get_value("Customer", row.client, "customer_name") if row.client else ""
 	) or row.client or ""
-	data["can_write"] = bool(frappe.has_permission(PARENT_DOCTYPE, "write", doc))
+	# Old BD tasks are read only. SubsidairyCompany.check_tasks_not_changed blocks the save.
+	data["can_write"] = False
 	return _decorate(data, getdate(nowdate()))
 
 

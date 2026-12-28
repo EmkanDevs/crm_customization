@@ -63,9 +63,28 @@ def clean_follow_ups(value, row_label=None):
 
 class SubsidairyCompany(Document):
 	def validate(self):
+		self.check_tasks_not_changed()
 		set_serial_numbers(self)
 		self.set_request_raised_date()
 		self.clean_follow_ups()
+
+	def check_tasks_not_changed(self):
+		"""Task Registered holds the old BD tasks and is read only.
+
+		New work goes to BD Registration, BD GBS and BD Tasks. Only a submitted
+		Business Request still adds its row here.
+		"""
+		if self.flags.adding_business_request:
+			return
+		if self.is_new():
+			changed = bool(self.get("task_registered"))
+		else:
+			changed = not self.is_child_table_same("task_registered")
+		if changed:
+			frappe.throw(
+				_("Task Registered is read only. Use the BD Registration, BD GBS and BD Tasks tabs for BD work."),
+				title=_("Old BD Tasks Cannot Be Changed"),
+			)
 
 	def clean_follow_ups(self):
 		for row in self.get("task_registered") or []:

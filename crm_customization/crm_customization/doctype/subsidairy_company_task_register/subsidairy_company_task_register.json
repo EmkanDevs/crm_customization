@@ -34,6 +34,7 @@
   "expected_completion_date",
   "submission_date",
   "section_break_follow_up",
+  "follow_ups",
   "type_of_follow_up",
   "column_break_follow_up",
   "feedback"
@@ -96,12 +97,13 @@
   {
    "fieldname": "acl_msa",
    "fieldtype": "Data",
-   "label": "ACL - MSA"
+   "label": "ACL - MSA",
+   "hidden": 1
   },
   {
    "fieldname": "gbs",
    "fieldtype": "Data",
-   "label": "GBS"
+   "label": "Category Name"
   },
   {
    "fieldname": "p_q",
@@ -199,19 +201,27 @@
    "label": "Follow-up"
   },
   {
+   "fieldname": "follow_ups",
+   "fieldtype": "JSON",
+   "label": "Follow-ups"
+  },
+  {
    "fieldname": "type_of_follow_up",
    "fieldtype": "Select",
    "label": "Type of Follow-up",
-   "options": "\nEmail\nPhone\nMeeting\nFace to Face\nLinkedIn\nWhatsApp\nOther"
+   "options": "\nEmail\nPhone\nMeeting\nFace to Face\nLinkedIn\nWhatsApp\nOther",
+   "hidden": 1
   },
   {
    "fieldname": "column_break_follow_up",
-   "fieldtype": "Column Break"
+   "fieldtype": "Column Break",
+   "hidden": 1
   },
   {
    "fieldname": "feedback",
    "fieldtype": "Data",
-   "label": "Feedback"
+   "label": "Feedback",
+   "hidden": 1
   }
  ],
  "grid_page_length": 50,

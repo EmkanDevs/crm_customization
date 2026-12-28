@@ -1,0 +1,83 @@
+{
+ "actions": [],
+ "autoname": "field:stage",
+ "creation": "2026-12-28 23:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "stage",
+  "documents",
+  "steps"
+ ],
+ "fields": [
+  {
+   "fieldname": "stage",
+   "fieldtype": "Select",
+   "label": "Stage",
+   "in_list_view": 1,
+   "reqd": 1,
+   "unique": 1,
+   "set_only_once": 1,
+   "options": "Registration\nPrequalification\nPQ Project\nRFQ Invitation"
+  },
+  {
+   "fieldname": "documents",
+   "fieldtype": "Table",
+   "label": "Required Documents",
+   "options": "BD Checklist Document"
+  },
+  {
+   "fieldname": "steps",
+   "fieldtype": "Table",
+   "label": "Steps",
+   "options": "BD Checklist Step"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-28 23:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Crm Customization",
+ "name": "BD Checklist",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "BD Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "BD User",
+   "share": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "description": "Documents and steps a new BD stage starts with. A change here does not touch stages that already exist."
+}

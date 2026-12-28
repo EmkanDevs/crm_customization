@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Finbyz and contributors
 # For license information, please see license.txt
 
-"""Custom Fields on Task and its document checklist, shown only when Type is BD."""
+"""Custom Fields on Task, shown only when Type is BD."""
 
 from crm_customization.crm_customization.bd import stage_rules as rules
 
@@ -47,6 +47,8 @@ BD_TASK_FIELDS = _in_order(
 			mandatory_depends_on=IS_STAGE,
 			ignore_user_permissions=1,
 		),
+		# The BD Owner on a stage, the helper on a sub-task.
+		_field("bd_assignee", "Link", "Assigned To", options="User", ignore_user_permissions=1),
 		_field(
 			"bd_category",
 			"Link",
@@ -66,6 +68,10 @@ BD_TASK_FIELDS = _in_order(
 		_field("bd_reason", "Link", "Reason", options="Delay Reason", depends_on=IS_STAGE),
 		_field("bd_remarks", "Small Text", "Remarks", depends_on=IS_STAGE),
 		_field("bd_is_achievement", "Check", "Is Achievement", hidden=1, read_only=1, no_copy=1),
+		_field("bd_checklist_section", "Section Break", "Checklist", depends_on=IS_STAGE),
+		_field("bd_checklist", "Link", "Checklist", options="BD Checklist", read_only=1, no_copy=1),
+		_field("bd_documents", "Table", "Required Documents", options="BD Checklist Document"),
+		_field("bd_steps", "Table", "Steps", options="BD Checklist Step"),
 		_field("bd_follow_ups_section", "Section Break", "Follow-ups", depends_on=IS_STAGE),
 		_field("bd_follow_ups", "Table", "Follow-ups", options="BD Follow-up"),
 		_field(
@@ -76,17 +82,5 @@ BD_TASK_FIELDS = _in_order(
 		),
 		_field("bd_projects", "Table", "Projects", options="BD GBS Project"),
 	],
-	after="process_flow_checks",
+	after="template_task",
 )
-
-# Optional: a stage closes on the tick, not on the file.
-BD_CHECK_FIELDS = [
-	_field(
-		"bd_file",
-		"Attach",
-		"File",
-		insert_after="completed",
-		depends_on="eval:parent.type=='BD'",
-		no_copy=1,
-	),
-]

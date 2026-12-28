@@ -81,7 +81,7 @@ class TestBDExcelImport(base.TestBDRegistration):
 			(getdate("2026-12-01"), getdate("2026-12-05"), getdate("2026-12-02"), getdate(add_days(nowdate(), 5))),
 		)
 		self.assertEqual(self.open_todos(task), [self.sara.name])
-		self.assertEqual(frappe.db.count("Task Process Flow Check", {"parent": task.name}), 3)
+		self.assertEqual(frappe.db.count("BD Checklist Document", {"parent": task.name}), 3)
 
 	def test_check_saves_nothing_and_knows_the_first_category(self):
 		file = self.stage_file(self.row(Category=self.category()), self.row(Assigned_To=self.omar.name))

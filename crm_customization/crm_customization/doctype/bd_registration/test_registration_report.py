@@ -103,7 +103,7 @@ class TestRegistrationReport(base.FrappeTestCase):
 
 	def test_sub_tasks_are_not_rows(self):
 		task = self.register().get_registration_task()
-		base.make("Task", subject="Bank letter", type="BD", parent_task=task.name, assignee=self.omar.name)
+		base.make("Task", subject="Bank letter", type="BD", parent_task=task.name, bd_assignee=self.omar.name)
 		self.assertEqual(len(self.report()), 1)
 
 	def test_user_without_task_access_still_sees_old_rows(self):

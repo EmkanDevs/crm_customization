@@ -59,11 +59,11 @@ def get_stage(name: str) -> dict:
 	stage["owner_name"] = frappe.db.get_value("User", task.bd_owner, "full_name")
 	stage["steps"] = [
 		{"name": row.name, "label": row.process_step, "completed": row.completed}
-		for row in task.process_flow_steps
+		for row in task.bd_steps
 	]
 	stage["checks"] = [
 		{"name": row.name, "label": row.required_check, "completed": row.completed, "file_url": row.bd_file}
-		for row in task.process_flow_checks
+		for row in task.bd_documents
 	]
 	stage["can_write"] = task.has_permission("write")
 	return stage
@@ -201,8 +201,8 @@ def save_stage(
 	for fieldname, value in frappe.parse_json(values).items():
 		if fieldname in EDITABLE_FIELDS:
 			task.set(fieldname, value or None)
-	_tick(task.process_flow_checks, checks)
-	_tick(task.process_flow_steps, steps)
+	_tick(task.bd_documents, checks)
+	_tick(task.bd_steps, steps)
 	_link_files(task, files)
 	task.save()
 
@@ -258,7 +258,7 @@ def _tick(rows, completed):
 def _link_files(task, files):
 	"""Only a file of this Task may be linked, so the Task's permissions protect it."""
 	files = frappe.parse_json(files) or {}
-	for row in task.process_flow_checks:
+	for row in task.bd_documents:
 		url = files.get(row.name, row.bd_file) or None
 		if url and url != row.bd_file:
 			own_file = {"file_url": url, "attached_to_doctype": "Task", "attached_to_name": task.name}

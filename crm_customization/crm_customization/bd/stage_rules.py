@@ -33,14 +33,6 @@ OPEN = (
 STATUSES = OPEN + CLOSED
 NEEDS_REASON = ("On Hold", *NEGATIVE)
 
-PROCESS_FLOWS = {
-	REGISTRATION: "BD - Registration",
-	PREQUALIFICATION: "BD - Prequalification",
-	PQ_PROJECT: "BD - PQ Project",
-	RFQ_INVITATION: "BD - RFQ",
-}
-
-
 def is_achievement(stage: str, status: str) -> bool:
 	"""All four stages count. The client confirmed this, so FDD rule A1 no longer applies."""
 	return stage in STAGES and status in POSITIVE

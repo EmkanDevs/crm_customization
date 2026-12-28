@@ -17,7 +17,7 @@ FIXED_FIELDS = (
 	"bd_registration",
 	"bd_gbs",
 	"bd_category",
-	"process_flow",
+	"bd_checklist",
 )
 
 
@@ -92,8 +92,8 @@ class StageValidator:
 				label = self.doc.meta.get_label(fieldname)
 				frappe.throw(_("{0} cannot be changed on a BD stage Task.").format(_(label)))
 
-		kept = {row.name for row in self.doc.process_flow_checks}
-		if any(row.name not in kept for row in self.before.process_flow_checks):
+		kept = {row.name for row in self.doc.bd_documents}
+		if any(row.name not in kept for row in self.before.bd_documents):
 			frappe.throw(_("Required documents cannot be removed from a BD stage."))
 
 	# Status and dates
@@ -128,7 +128,7 @@ class StageValidator:
 		if doc.bd_stage != rules.RFQ_INVITATION and not doc.bd_expires_on:
 			self.errors.append(_("Expires On is required to close this stage."))
 
-		missing = [row.required_check for row in doc.process_flow_checks if not row.completed]
+		missing = [row.required_check for row in doc.bd_documents if not row.completed]
 		if missing:
 			self.errors.append(_("Documents not ticked: {0}").format(", ".join(missing)))
 

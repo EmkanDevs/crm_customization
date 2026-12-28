@@ -1,0 +1,56 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 23:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "process_step",
+  "description",
+  "document_url",
+  "completed"
+ ],
+ "fields": [
+  {
+   "fieldname": "process_step",
+   "fieldtype": "Data",
+   "label": "Step",
+   "in_list_view": 1,
+   "columns": 4,
+   "reqd": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description",
+   "in_list_view": 1,
+   "columns": 4
+  },
+  {
+   "fieldname": "document_url",
+   "fieldtype": "Data",
+   "label": "Link",
+   "options": "URL"
+  },
+  {
+   "fieldname": "completed",
+   "fieldtype": "Check",
+   "label": "Completed",
+   "in_list_view": 1,
+   "columns": 2,
+   "default": "0",
+   "depends_on": "eval:parent.doctype=='Task'"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-28 23:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Crm Customization",
+ "name": "BD Checklist Step",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

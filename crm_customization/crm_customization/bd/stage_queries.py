@@ -48,8 +48,8 @@ def get_stages(filters):
 	)
 	names = [row.name for row in stages]
 	owners = names_of("User", "full_name", [row.bd_owner for row in stages])
-	total = count_rows("Task Process Flow Check", names)
-	done = count_rows("Task Process Flow Check", names, completed=1)
+	total = count_rows("BD Checklist Document", names)
+	done = count_rows("BD Checklist Document", names, completed=1)
 
 	numbers = stage_numbers([row.bd_gbs for row in stages])
 	projects = names_of("Project", "project_name", [row.bd_project for row in stages])

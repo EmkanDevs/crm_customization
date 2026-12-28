@@ -61,7 +61,7 @@ class TestBDRegistration(FrappeTestCase):
 
 	def close(self, task, status="Qualified", **values):
 		task.reload()
-		for row in task.process_flow_checks:
+		for row in task.bd_documents:
 			row.completed = 1
 		task.update({"bd_status": status, "bd_expires_on": add_days(nowdate(), 365), **values})
 		return task.save()
@@ -86,7 +86,7 @@ class TestBDRegistration(FrappeTestCase):
 		self.assertEqual(len(tasks), 1)
 
 		task = registration.get_registration_task()
-		self.assertEqual(len(task.process_flow_checks), 5)
+		self.assertEqual(len(task.bd_documents), 5)
 		self.assertEqual(task.is_group, 1)
 		self.assertEqual(self.open_todos(task), [self.sara.name])
 		self.assertEqual(registration.reg_status, "Not Started")
@@ -142,7 +142,7 @@ class TestBDRegistration(FrappeTestCase):
 		package.reload()
 		self.assertEqual(package.category, "9COM")
 		self.assertIsNone(second.bd_category)
-		self.assertEqual(second.assignee, self.omar.name)
+		self.assertEqual(second.bd_assignee, self.omar.name)
 		self.assertEqual(frappe.db.get_value("Task", first.name, "bd_status"), "Qualified")
 
 	def test_package_stages_have_no_order(self):
@@ -384,11 +384,13 @@ class TestBDRegistration(FrappeTestCase):
 		rows = task_api.get_task_page(task.name)["sub_tasks"]
 		self.assertEqual([(row.shown_status, row.state) for row in rows], [("Completed", "Closed")])
 
-	def test_working_sub_task_is_saved_as_in_progress(self):
+	def test_working_sub_task(self):
+		has_working = "Working" in frappe.get_meta("Task").get_options("status").split("\n")
+		working = "Working" if has_working else "In-Progress"
 		task = self.register().get_registration_task()
 		name = task_api.create_sub_task(task.name, "Bank letter", self.omar.name)
 		frappe.set_user(self.omar.name)
-		for status, saved in (("Completed", "Completed"), ("Working", "In-Progress")):
+		for status, saved in (("Completed", "Completed"), ("Working", working)):
 			opened_at = str(task_api.get_task_page(name)["task"]["modified"])
 			task_api.save_sub_task(name, opened_at, status)
 			self.assertEqual(frappe.db.get_value("Task", name, "status"), saved)
@@ -447,7 +449,7 @@ class TestBDRegistration(FrappeTestCase):
 		package = self.approved_package()
 		past = {"exp_start_date": add_days(nowdate(), -5), "exp_end_date": add_days(nowdate(), -2)}
 		late = self.stage(package, bd_category="9COM", bd_status="Pending Approval", **past)
-		task_api.create_sub_task(late.name, "Bank letter", self.omar.name, add_days(nowdate(), -1))
+		task_api.create_sub_task(late.name, "Bank letter", self.omar.name, add_days(nowdate(), -2))
 		self.stage(package)
 		self.stage(package, bd_status="Rejected", bd_reason="Missing document", **past)
 
@@ -502,27 +504,27 @@ class TestBDRegistration(FrappeTestCase):
 	def test_changed_template_reaches_only_new_tasks_of_its_stage(self):
 		package = self.approved_package()
 		old = self.stage(package, "RFQ Invitation")
-		old.process_flow_checks[0].completed = 1
+		old.bd_documents[0].completed = 1
 		old.save()
 
 		def labels(task):
-			return [row.required_check for row in frappe.get_doc("Task", task.name).process_flow_checks]
+			return [row.required_check for row in frappe.get_doc("Task", task.name).bd_documents]
 
 		before = labels(old)
-		flow = frappe.get_doc("Process Flow", "BD - RFQ")
-		flow.append("process_flow_check", {"required_check": "BD test insurance"})
-		flow.save()
+		checklist = frappe.get_doc("BD Checklist", "RFQ Invitation")
+		checklist.append("documents", {"required_check": "BD test insurance"})
+		checklist.save()
 
 		new = self.stage(package, "RFQ Invitation")
-		self.assertEqual(new.process_flow, "BD - RFQ")
+		self.assertEqual(new.bd_checklist, "RFQ Invitation")
 		self.assertEqual(labels(new), [*before, "BD test insurance"])
 		self.assertEqual(labels(old), before)
-		self.assertEqual(frappe.get_doc("Task", old.name).process_flow_checks[0].completed, 1)
+		self.assertEqual(frappe.get_doc("Task", old.name).bd_documents[0].completed, 1)
 		self.assertNotIn("BD test insurance", labels(self.stage(package, "PQ Project")))
 		new.save()
 		self.assertEqual(labels(new), [*before, "BD test insurance"])
 
-		new.process_flow = "BD - PQ Project"
+		new.bd_checklist = "PQ Project"
 		self.assertBlocked("cannot be changed", new.save)
 
 	# Linked Projects
@@ -634,7 +636,7 @@ class TestBDRegistration(FrappeTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			api.get_stage(sara_stage.name)
 		stolen = frappe.get_doc("Task", sara_stage.name)
-		stolen.update({"bd_owner": self.omar.name, "assignee": self.omar.name})
+		stolen.update({"bd_owner": self.omar.name, "bd_assignee": self.omar.name})
 		self.assertRaises(frappe.PermissionError, stolen.save)
 
 		sub_task = task_api.get_task_page(given)["task"]
@@ -675,7 +677,7 @@ class TestBDRegistration(FrappeTestCase):
 
 	def test_each_document_keeps_its_own_file(self):
 		task = self.register().get_registration_task()
-		first, second = (row.name for row in task.process_flow_checks[:2])
+		first, second = (row.name for row in task.bd_documents[:2])
 		cr, vat = self.attach(task).file_url, self.attach(task, "vat.txt").file_url
 		self.assertEqual(self.save_files(task, {first: cr, second: vat})[:3], [cr, vat, None])
 		# A save without files leaves them, an empty value removes one.
@@ -686,12 +688,12 @@ class TestBDRegistration(FrappeTestCase):
 		package = self.approved_package()
 		other = self.attach(self.stage(package, bd_category="9COM"))
 		task = self.stage(package, "PQ Project")
-		files = {task.process_flow_checks[0].name: other.file_url}
+		files = {task.bd_documents[0].name: other.file_url}
 		self.assertBlocked("again", self.save_files, task, files)
 
 	def test_file_does_not_replace_the_tick(self):
 		task = self.register().get_registration_task()
-		files = {row.name: self.attach(task, f"{row.idx}.txt").file_url for row in task.process_flow_checks}
+		files = {row.name: self.attach(task, f"{row.idx}.txt").file_url for row in task.bd_documents}
 		self.save_files(task, files)
 		task.reload()
 		task.update({"bd_status": "Completed", "bd_expires_on": add_days(nowdate(), 365)})

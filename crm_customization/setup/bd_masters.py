@@ -9,24 +9,24 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from frappe.utils import cint
 
 from crm_customization.crm_customization.bd import stage_rules as rules
-from crm_customization.setup.bd_task_fields import BD_CHECK_FIELDS, BD_TASK_FIELDS
+from crm_customization.setup.bd_task_fields import BD_TASK_FIELDS
 
 # Steps and documents come from the client's prototype. The client can edit
-# the templates; existing ones are never overwritten.
-TEMPLATES = {
-	"BD - Registration": (
+# the checklists; existing ones are never overwritten.
+CHECKLISTS = {
+	rules.REGISTRATION: (
 		("Collect company documents", "Fill the client portal form", "Submit the registration", "Follow up the approval"),
 		("CR copy", "VAT certificate", "Zakat certificate", "GOSI certificate", "Bank letter"),
 	),
-	"BD - Prequalification": (
+	rules.PREQUALIFICATION: (
 		("Get the questionnaire", "Prepare the technical file", "Submit", "Answer clarifications"),
 		("Company profile", "HSE manual", "ISO 9001 certificate", "Audited financial statements", "Project references"),
 	),
-	"BD - PQ Project": (
+	rules.PQ_PROJECT: (
 		("Review project scope", "Prepare project file", "Submit", "Answer clarifications"),
 		("Similar project experience", "Key staff CVs", "Method statement"),
 	),
-	"BD - RFQ": (
+	rules.RFQ_INVITATION: (
 		("Receive the RFQ", "Site visit", "Prepare the bid", "Submit the bid"),
 		("Bid bond", "Technical proposal", "Commercial proposal"),
 	),
@@ -50,17 +50,16 @@ def setup_bd_process():
 	_create("Task Type", rules.BD_TASK_TYPE, description="BD registration and qualification stages")
 	for reason in DELAY_REASONS:
 		_create("Delay Reason", reason, reason=reason)
-	for name, (steps, checks) in TEMPLATES.items():
+	for stage, (steps, documents) in CHECKLISTS.items():
 		_create(
-			"Process Flow",
-			name,
-			process_name=name,
-			type=rules.BD_TASK_TYPE,
-			process_flow_step=[{"process_step": step} for step in steps],
-			process_flow_check=[{"required_check": check} for check in checks],
+			"BD Checklist",
+			stage,
+			stage=stage,
+			steps=[{"process_step": step} for step in steps],
+			documents=[{"required_check": document} for document in documents],
 		)
 
-	create_custom_fields({"Task": BD_TASK_FIELDS, "Task Process Flow Check": BD_CHECK_FIELDS})
+	create_custom_fields({"Task": BD_TASK_FIELDS})
 	_use_users_as_owners()
 	_allow_more_files()
 	make_property_setter(

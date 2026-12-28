@@ -24,9 +24,6 @@ from crm_customization.crm_customization.bd.stage_queries import (
 SUB_TASK = "Sub-task"
 SUB_TASK_STATUSES = ("Open", "Working", "Pending Review", "Completed", "Cancelled")
 SUB_TASK_CLOSED = ("Completed", "Cancelled")
-# productivity_next replaces ERPNext's Working option on Task with In-Progress.
-SAVED_STATUS = {"Working": "In-Progress"}
-SHOWN_STATUS = {saved: shown for shown, saved in SAVED_STATUS.items()}
 PROJECT_FIELDS = (
 	"project_name",
 	"bid_submitted_on",
@@ -88,13 +85,13 @@ def get_task_list(
 		)
 	}
 	rows = frappe.get_list("Task", _task_filters(scope, registrations, mine, stage), _LIST_FIELDS, limit_page_length=0)
-	users = names_of("User", "full_name", [row.assignee for row in rows])
+	users = names_of("User", "full_name", [row.bd_assignee for row in rows])
 	numbers = stage_numbers([row.bd_gbs for row in rows])
 	for row in rows:
 		_describe(row)
 		row.attempt = numbers.get(row.name)
 		row.client = registrations.get(row.bd_registration, {}).get("client")
-		row.assignee_name = users.get(row.assignee) or row.assignee
+		row.assignee_name = users.get(row.bd_assignee) or row.bd_assignee
 
 	if state:
 		rows = [row for row in rows if state == "Overdue" and row.overdue or state == row.state]
@@ -142,7 +139,7 @@ def create_sub_task(parent: str, subject: str, assigned_to: str, expected_comple
 				"type": rules.BD_TASK_TYPE,
 				"parent_task": stage.name,
 				"subject": subject,
-				"assignee": assigned_to,
+				"bd_assignee": assigned_to,
 				"exp_end_date": expected_completion_date or None,
 			}
 		)
@@ -159,7 +156,7 @@ def save_sub_task(name: str, modified: str, status: str, exp_end_date: str | Non
 	if status not in SUB_TASK_STATUSES:
 		frappe.throw(_("Select a valid Status."))
 	check_not_changed(task, modified)
-	task.update({"status": SAVED_STATUS.get(status, status), "exp_end_date": exp_end_date or None})
+	task.update({"status": _saved_status(status), "exp_end_date": exp_end_date or None})
 	task.save()
 
 
@@ -187,7 +184,7 @@ _LIST_FIELDS = [
 	"subject",
 	"status",
 	"parent_task",
-	"assignee",
+	"bd_assignee",
 	"exp_end_date",
 	"bd_stage",
 	"bd_status",
@@ -201,8 +198,8 @@ def _task_filters(scope, registrations, mine, stage):
 	if scope:
 		filters["bd_registration"] = ("in", list(registrations) or [""])
 	if cint(mine):
-		# A stage's assignee is always its BD Owner.
-		filters["assignee"] = frappe.session.user
+		# On a stage this is always the BD Owner.
+		filters["bd_assignee"] = frappe.session.user
 	if stage == SUB_TASK:
 		filters["parent_task"] = ("is", "set")
 	elif stage:
@@ -224,9 +221,15 @@ def _describe(row):
 	return row
 
 
+def _saved_status(status):
+	"""productivity_next replaces ERPNext's Working option on Task with In-Progress."""
+	options = frappe.get_meta("Task").get_options("status").split("\n")
+	return "In-Progress" if status == "Working" and status not in options else status
+
+
 def _sub_task_status(status):
 	"""productivity_next renames Open by its dates: Unplanned, Scheduled or Overdue."""
-	status = SHOWN_STATUS.get(status, status)
+	status = "Working" if status == "In-Progress" else status
 	return status if status in SUB_TASK_STATUSES else "Open"
 
 
@@ -251,7 +254,7 @@ def _sub_task(doc):
 		"parent_task": doc.parent_task,
 		"parent_subject": parent.subject,
 		"owner_name": frappe.db.get_value("User", parent.bd_owner, "full_name"),
-		"assignee_name": frappe.db.get_value("User", doc.assignee, "full_name") or doc.assignee,
+		"assignee_name": frappe.db.get_value("User", doc.bd_assignee, "full_name") or doc.bd_assignee,
 		"overdue": _is_late(doc, doc.status not in SUB_TASK_CLOSED),
 		"can_write": doc.has_permission("write"),
 	}
@@ -265,10 +268,10 @@ def _get_sub_tasks(parent):
 		order_by="creation asc",
 		limit_page_length=0,
 	)
-	users = names_of("User", "full_name", [row.assignee for row in rows])
+	users = names_of("User", "full_name", [row.bd_assignee for row in rows])
 	for row in rows:
 		_describe(row)
-		row.assignee_name = users.get(row.assignee) or row.assignee
+		row.assignee_name = users.get(row.bd_assignee) or row.bd_assignee
 	return rows
 
 

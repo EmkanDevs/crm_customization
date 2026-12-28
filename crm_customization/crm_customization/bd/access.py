@@ -29,7 +29,7 @@ def task_query_conditions(user: str | None = None) -> str:
 	user = frappe.db.escape(user)
 	return (
 		f"(ifnull(`tabTask`.type, '') != '{rules.BD_TASK_TYPE}'"
-		f" or `tabTask`.assignee = {user} or `tabTask`.bd_owner = {user})"
+		f" or `tabTask`.bd_assignee = {user} or `tabTask`.bd_owner = {user})"
 	)
 
 
@@ -39,10 +39,10 @@ def has_task_permission(doc, user: str | None = None) -> bool:
 	if doc.is_new() or not own_tasks_only(user):
 		return True
 	# Read the saved values: `doc` may already carry the values someone wants to save.
-	saved = frappe.db.get_value("Task", doc.name, ["type", "assignee", "bd_owner"], as_dict=True)
+	saved = frappe.db.get_value("Task", doc.name, ["type", "bd_assignee", "bd_owner"], as_dict=True)
 	if not saved or saved.type != rules.BD_TASK_TYPE:
 		return True
-	return user in (saved.assignee, saved.bd_owner)
+	return user in (saved.bd_assignee, saved.bd_owner)
 
 
 def check_new_task(doc) -> None:

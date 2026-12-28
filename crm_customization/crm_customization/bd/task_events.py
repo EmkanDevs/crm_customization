@@ -37,11 +37,14 @@ def before_validate(doc, method=None):
 	before = doc.get_doc_before_save()
 	if is_stage_task(doc) or (before and is_stage_task(before)):
 		_set_owner_user(doc)
+		_copy_to_productivity(doc)
 		access.check_new_task(doc)
 		StageValidator(doc, before).run()
 		_set_native_fields(doc)
 	elif is_sub_task(doc):
 		_link_sub_task(doc)
+		_read_from_productivity(doc, before)
+		_copy_to_productivity(doc)
 		access.check_new_task(doc)
 
 
@@ -55,9 +58,11 @@ def before_save(doc, method=None):
 
 
 def on_update(doc, method=None):
+	if is_sub_task(doc):
+		_sync_assignment(doc, doc.status in ("Completed", "Cancelled"))
 	if not is_stage_task(doc):
 		return
-	_sync_assignment(doc)
+	_sync_assignment(doc, doc.bd_status in rules.CLOSED)
 	_sync_sub_task_owner(doc)
 	if doc.bd_stage == rules.REGISTRATION:
 		frappe.db.set_value("BD Registration", doc.bd_registration, registration_mirror(doc))
@@ -84,34 +89,44 @@ def registration_mirror(task) -> dict:
 
 
 def _copy_checklist(doc):
-	template = rules.PROCESS_FLOWS.get(doc.bd_stage)
-	if not template:
+	if doc.bd_stage not in rules.STAGES:
 		return
-	if not frappe.db.exists("Process Flow", template):
-		frappe.throw(_("Process Flow {0} is missing. Create it before adding this stage.").format(template))
+	if not frappe.db.exists("BD Checklist", doc.bd_stage):
+		frappe.throw(_("BD Checklist {0} is missing. Create it before adding this stage.").format(doc.bd_stage))
 
-	flow = frappe.get_doc("Process Flow", template)
-	doc.process_flow = flow.name
-	doc.set("process_flow_steps", [])
-	doc.set("process_flow_checks", [])
-	for row in flow.process_flow_step:
+	checklist = frappe.get_doc("BD Checklist", doc.bd_stage)
+	doc.bd_checklist = checklist.name
+	doc.set("bd_steps", [])
+	doc.set("bd_documents", [])
+	for row in checklist.steps:
 		doc.append(
-			"process_flow_steps",
-			{
-				"process_step": row.process_step,
-				"description": row.description,
-				"document_url": row.document_url,
-			},
+			"bd_steps",
+			{"process_step": row.process_step, "description": row.description, "document_url": row.document_url},
 		)
-	for row in flow.process_flow_check:
-		doc.append("process_flow_checks", {"required_check": row.required_check})
+	for row in checklist.documents:
+		doc.append("bd_documents", {"required_check": row.required_check})
 
 
 def _set_owner_user(doc):
 	if not doc.bd_owner:
 		return
 	access.check_can_be_assigned(doc.bd_owner)
-	doc.assignee = doc.bd_owner
+	doc.bd_assignee = doc.bd_owner
+
+
+def _copy_to_productivity(doc):
+	"""productivity_next has its own Assignee on Task. Not every site has that app."""
+	if doc.meta.has_field("assignee"):
+		doc.assignee = doc.bd_assignee
+
+
+def _read_from_productivity(doc, before):
+	"""A sub-task may be given to someone on the Task form, which shows Assignee there."""
+	if not doc.meta.has_field("assignee"):
+		return
+	changed = before and before.assignee != doc.assignee and before.bd_assignee == doc.bd_assignee
+	if changed or not doc.bd_assignee:
+		doc.bd_assignee = doc.assignee
 
 
 def _set_native_fields(doc):
@@ -169,16 +184,16 @@ def _sync_sub_task_owner(doc):
 		)
 
 
-def _sync_assignment(doc):
+def _sync_assignment(doc, is_closed):
 	before = doc.get_doc_before_save()
-	if before and before.assignee and before.assignee != doc.assignee:
-		assign_to.remove("Task", doc.name, before.assignee, ignore_permissions=True)
+	if before and before.bd_assignee and before.bd_assignee != doc.bd_assignee:
+		assign_to.remove("Task", doc.name, before.bd_assignee, ignore_permissions=True)
 
-	if doc.bd_status in rules.CLOSED:
+	if is_closed or not doc.bd_assignee:
 		return
-	todo = {"reference_type": "Task", "reference_name": doc.name, "allocated_to": doc.assignee, "status": "Open"}
+	todo = {"reference_type": "Task", "reference_name": doc.name, "allocated_to": doc.bd_assignee, "status": "Open"}
 	if not frappe.db.exists("ToDo", todo):
 		assign_to.add(
-			{"assign_to": [doc.assignee], "doctype": "Task", "name": doc.name, "description": doc.subject},
+			{"assign_to": [doc.bd_assignee], "doctype": "Task", "name": doc.name, "description": doc.subject},
 			ignore_permissions=True,
 		)

@@ -373,9 +373,10 @@ crm_customization.BDCCListPane = class {
 			}
 			value = String(value);
 		}
-		const m = value.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})/);
+		// Below 10 seconds the server sends one digit: "9:55:9.730777".
+		const m = value.trim().match(/^(\d{1,2}):(\d{2}):(\d{1,2})/);
 		if (!m) return value;
-		return `${String(m[1]).padStart(2, '0')}:${m[2]}:${m[3]}`;
+		return [m[1], m[2], m[3]].map((n) => n.padStart(2, '0')).join(':');
 	}
 
 	/**

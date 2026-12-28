@@ -1,0 +1,147 @@
+{
+ "actions": [],
+ "allow_import": 1,
+ "autoname": "GBS-.#####",
+ "creation": "2026-12-24 12:11:38.064464",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "registration",
+  "gbs",
+  "category",
+  "assigned_to",
+  "column_break_main",
+  "subsidiary_company",
+  "client",
+  "linked_projects_section",
+  "linked_projects"
+ ],
+ "fields": [
+  {
+   "fieldname": "registration",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Registration",
+   "options": "BD Registration",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "gbs",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "GBS Name",
+   "reqd": 1
+  },
+  {
+   "description": "Set by the first Prequalification, then locked.",
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Category",
+   "options": "BD Request Category",
+   "read_only": 1
+  },
+  {
+   "description": "Contact for this package. Each stage Task keeps its own owner.",
+   "fieldname": "assigned_to",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "in_list_view": 1,
+   "label": "Assigned To",
+   "options": "User"
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fetch_from": "registration.subsidiary_company",
+   "fieldname": "subsidiary_company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Subsidiary Company",
+   "options": "Subsidairy Company",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "registration.client",
+   "fieldname": "client",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Client",
+   "options": "Customer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "linked_projects_section",
+   "fieldtype": "Section Break",
+   "label": "Linked Projects"
+  },
+  {
+   "description": "Allowed after every stage is closed and at least one is Completed or Qualified.",
+   "fieldname": "linked_projects",
+   "fieldtype": "Table",
+   "label": "Linked Projects",
+   "options": "BD GBS Linked Project"
+  }
+ ],
+ "links": [
+  {
+   "link_doctype": "Task",
+   "link_fieldname": "bd_gbs"
+  }
+ ],
+ "modified": "2026-12-27 10:54:27.350308",
+ "modified_by": "Administrator",
+ "module": "Crm Customization",
+ "name": "BD GBS",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "BD Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "BD User",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "gbs,client",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "gbs",
+ "track_changes": 1
+}

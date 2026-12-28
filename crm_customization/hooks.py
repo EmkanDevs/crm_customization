@@ -153,7 +153,10 @@ scheduler_events = {
     ]
 }
 
-after_migrate = ["crm_customization.setup.indexes.add_version_indexes"]
+after_migrate = [
+    "crm_customization.setup.indexes.add_version_indexes",
+    "crm_customization.setup.bd_masters.setup_bd_process",
+]
 # scheduler_events = {
 # 	"all": [
 # 		"crm_customization.tasks.all"
@@ -253,7 +256,22 @@ after_migrate = ["crm_customization.setup.indexes.add_version_indexes"]
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+permission_query_conditions = {
+    "Task": "crm_customization.crm_customization.bd.access.task_query_conditions",
+}
+
+has_permission = {
+    "Task": "crm_customization.crm_customization.bd.access.has_task_permission",
+}
+
 doc_events = {
+    "Task": {
+        "before_insert": "crm_customization.crm_customization.bd.task_events.before_insert",
+        "before_validate": "crm_customization.crm_customization.bd.task_events.before_validate",
+        "before_save": "crm_customization.crm_customization.bd.task_events.before_save",
+        "on_update": "crm_customization.crm_customization.bd.task_events.on_update",
+        "on_trash": "crm_customization.crm_customization.bd.task_events.on_trash",
+    },
     "Project": {
         "after_insert": "crm_customization.crm_customization.doc_events.project.update_br_status",
         "on_update": "crm_customization.crm_customization.doc_events.project.update_br_status"

@@ -1,0 +1,168 @@
+{
+ "actions": [],
+ "allow_import": 1,
+ "autoname": "REG-.#####",
+ "creation": "2026-12-24 12:11:37.882492",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "subsidiary_company",
+  "client",
+  "bd_task_reference",
+  "vendor_no",
+  "column_break_main",
+  "assigned_to",
+  "date_received",
+  "expected_completion_date",
+  "section_break_result",
+  "reg_status",
+  "column_break_result",
+  "reg_expires_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "subsidiary_company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Subsidiary Company",
+   "options": "Subsidairy Company",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "client",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Client",
+   "options": "Customer",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "The original Business Request.",
+   "fieldname": "bd_task_reference",
+   "fieldtype": "Link",
+   "label": "BD Task Reference",
+   "options": "Business Request"
+  },
+  {
+   "description": "Issued by the client.",
+   "fieldname": "vendor_no",
+   "fieldtype": "Data",
+   "label": "Vendor No"
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Owner of the Registration Task. Change it on the Task.",
+   "fieldname": "assigned_to",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Assigned To",
+   "options": "User",
+   "read_only_depends_on": "eval:!doc.__islocal",
+   "reqd": 1
+  },
+  {
+   "default": "Today",
+   "fieldname": "date_received",
+   "fieldtype": "Date",
+   "label": "Date Received",
+   "read_only_depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "expected_completion_date",
+   "fieldtype": "Date",
+   "label": "Expected Completion Date",
+   "read_only_depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "section_break_result",
+   "fieldtype": "Section Break",
+   "label": "From the Registration Task"
+  },
+  {
+   "fieldname": "reg_status",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Registration Status",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_result",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reg_expires_on",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Expires On",
+   "read_only": 1
+  }
+ ],
+ "links": [
+  {
+   "link_doctype": "BD GBS",
+   "link_fieldname": "registration"
+  },
+  {
+   "link_doctype": "Task",
+   "link_fieldname": "bd_registration"
+  }
+ ],
+ "modified": "2026-12-25 14:25:15.659543",
+ "modified_by": "Administrator",
+ "module": "Crm Customization",
+ "name": "BD Registration",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "BD Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "BD User",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "client,subsidiary_company",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "client",
+ "track_changes": 1
+}

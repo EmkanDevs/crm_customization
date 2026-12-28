@@ -829,12 +829,12 @@ save_business_request() {
 				frappe.show_alert({ message: __('Saved as draft: {0}', [r.message.name]), indicator: 'green' });
 				this.capture_dirty_baseline();
 				this.set_active_list_item(r.message.name);
-				this.load_list();
-				this.set_action_btn_state();
-				this.update_context_desc();
 				// The saved/submitted Business Request continues the flow:
 				// pass its id (plus the working context) to the right tabs.
 				this.push_working_context(r.message.name);
+				this.load_list();
+				this.set_action_btn_state();
+				this.update_context_desc();
 			}
 		},
 		error: (r) => {
@@ -844,6 +844,11 @@ save_business_request() {
 }
 
 push_working_context(current_business_request) {
+	// New Entry empties these, so take the pair from the saved record itself.
+	const saved = this._saved_doc_data || {};
+	this._current_subsidiary = saved.subsidairy_company || '';
+	this._current_customer = saved.customer || '';
+	if (this._current_business_request) this._current_business_request = saved.name || '';
 	if (!this.controller) return;
 	this.controller.set_working_context('business_request', {
 		subsidiary: this._current_subsidiary,
@@ -867,12 +872,12 @@ if (r.message) {
 			frappe.show_alert({ message: __('Submitted successfully: {0}', [r.message.name]), indicator: 'green' });
 				this.capture_dirty_baseline();
 				this.set_active_list_item(r.message.name);
-				this.load_list();
-				this.set_action_btn_state();
-				this.update_context_desc();
 				// The submitted Business Request id continues the flow
 				// to the Project tab (maintain the flow).
 				this.push_working_context(r.message.name);
+				this.load_list();
+				this.set_action_btn_state();
+				this.update_context_desc();
 			}
 		},
 		error: (r) => {
@@ -896,10 +901,10 @@ update_business_request() {
 				this.set_record_editability();
 				this.capture_dirty_baseline();
 				this.set_active_list_item(r.message.name);
+				this.push_working_context(r.message.name);
 				this.load_list();
 				this.set_action_btn_state();
 				this.update_context_desc();
-				this.push_working_context(r.message.name);
 			}
 		},
 		error: (r) => {

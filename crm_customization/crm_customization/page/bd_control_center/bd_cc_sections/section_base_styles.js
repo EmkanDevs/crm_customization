@@ -159,6 +159,7 @@ crm_customization.ensure_base_section_styles = function () {
 			padding: 16px 18px; margin-bottom: 16px;
 		}
 		.sc-section-title { font-size: 13px; font-weight: 600; color: #1f2937; margin-bottom: 12px; }
+		.sc-read-only-note { font-size: 11px; font-weight: 500; color: #64748b; margin-left: 6px; }
 
 		/* Form section */
 		.sc-form-section {

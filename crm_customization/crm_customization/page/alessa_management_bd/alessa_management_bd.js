@@ -1685,7 +1685,7 @@ crm_customization.AlessaManagementBDDashboard = class {
             if (f.subsidiary_company) rf.subsidiary_company = f.subsidiary_company;
             if (f.customer) rf.customer = f.customer;
             if (f.client_category) rf.client_category = f.client_category;
-            if (f.opportunity_stage) rf.stage = f.opportunity_stage;
+            if (f.opportunity_stage) rf.opportunity_stage = f.opportunity_stage;
             if (f.registration_status) rf.registration_status = f.registration_status;
             if (f.pq_status) rf.pq_status = f.pq_status;
             return rf;

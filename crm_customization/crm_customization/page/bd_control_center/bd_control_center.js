@@ -4,12 +4,25 @@
 // Section files are inlined here at request time (no build/restart required).
 // Add a new include line when you build a new section.
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/section_base_styles.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/theme_toggle.js" %}
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/section_list_pane.js" %}
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/report_pagination.js" %}
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_task_fields.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_task_table_excel.js" %}
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/subsidiary_company.js" %}
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/customer.js" %}
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/business_request.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_document_files.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_registration_dialogs.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_excel_upload.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_registration_view.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_task_dialogs.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_task_view.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_stage_pane.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_registration.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_registration_tree.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_gbs.js" %}
+{% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/bd_tasks.js" %}
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/project.js" %}
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/company_document_type.js" %}
 {% include "crm_customization/crm_customization/page/bd_control_center/bd_cc_sections/document_expiration.js" %}
@@ -29,7 +42,15 @@ frappe.pages['bd-control-center'].on_page_load = function(wrapper) {
 		single_column: true
 	});
 
-	new crm_customization.BDControlCenter(page);
+	wrapper.bd_control_center = new crm_customization.BDControlCenter(page);
+};
+
+/** Coming back from a form: what was changed there must show here. */
+frappe.pages['bd-control-center'].on_page_show = function(wrapper) {
+	const center = wrapper.bd_control_center;
+	if (!center) return;
+	if (center.was_shown) center.refresh_shown_tab();
+	center.was_shown = true;
 };
 
 // ─────────────────────────────────────────────
@@ -131,19 +152,23 @@ crm_customization.attach_link_teleport = function(ctrl, $el) {
 crm_customization.BDControlCenter = class {
 	constructor(page) {
 		this.page = page;
+		// One dot color per tab group; the thin lines between groups are in bd_control_center.css
 		this.tabs = {
 			subsidiary_company:              { label: 'Subsidiary Company',              dot: '#f97316', section: 'BDCCSubsidiaryCompany' },
 			customer:                         { label: 'Customer',                         dot: '#f97316', section: 'BDCCCustomer' },
 			business_request:                { label: 'Business Request',                dot: '#f97316', section: 'BDCCBusinessRequest' },
-			project:                         { label: 'Project',                         dot: '#f97316', section: 'BDCCProject' },
-			client_issue_register:           { label: 'Client Issue Register',           dot: '#f97316', section: 'BDCCClientIssueRegister' },
-			company_document_type:           { label: 'Company Document Type',           dot: '#f97316', section: 'BDCCCompanyDocumentType' },
-			document_expiration:             { label: 'Document Expiration',             dot: '#f97316', section: 'BDCCDocumentExpiration' },
-			customer_portal_document:        { label: 'Customer Portal Document',        dot: '#f97316', section: 'BDCCCustomerPortalDocument' },
-			department_officer:              { label: 'Department Officer',              dot: '#f97316', section: 'BDCCDepartmentOfficer' },
-			registration_and_qualification:  { label: 'Registration and Qualification',  dot: '#f97316', section: 'BDCCRegistrationAndQualification' },
-			business_request_insights:       { label: 'Business Request Insights',       dot: '#f97316', section: 'BDCCBusinessRequestInsights' },
-			customer_portal_document_report: { label: 'Customer Portal Document Report', dot: '#f97316', section: 'BDCCCustomerPortalDocumentReport' },
+			bd_registration:                 { label: 'BD Registration',                 dot: '#2563eb', section: 'BDCCRegistrationTree' },
+			bd_gbs:                          { label: 'BD GBS',                          dot: '#2563eb', section: 'BDCCGBS' },
+			bd_tasks:                        { label: 'BD Tasks',                        dot: '#2563eb', section: 'BDCCTasks' },
+			project:                         { label: 'Project',                         dot: '#0d9488', section: 'BDCCProject' },
+			client_issue_register:           { label: 'Client Issue Register',           dot: '#0d9488', section: 'BDCCClientIssueRegister' },
+			company_document_type:           { label: 'Company Document Type',           dot: '#8b5cf6', section: 'BDCCCompanyDocumentType' },
+			document_expiration:             { label: 'Document Expiration',             dot: '#8b5cf6', section: 'BDCCDocumentExpiration' },
+			customer_portal_document:        { label: 'Customer Portal Document',        dot: '#8b5cf6', section: 'BDCCCustomerPortalDocument' },
+			department_officer:              { label: 'Department Officer',              dot: '#8b5cf6', section: 'BDCCDepartmentOfficer' },
+			registration_and_qualification:  { label: 'Registration and Qualification',  dot: '#db2777', section: 'BDCCRegistrationAndQualification' },
+			business_request_insights:       { label: 'Business Request Insights',       dot: '#db2777', section: 'BDCCBusinessRequestInsights' },
+			customer_portal_document_report: { label: 'Customer Portal Document Report', dot: '#db2777', section: 'BDCCCustomerPortalDocumentReport' },
 		};
 
 		this.active_tab = 'subsidiary_company';
@@ -363,6 +388,7 @@ crm_customization.BDControlCenter = class {
 		$navbar.on('scroll', update_nav_hints);
 		update_nav_hints();
 
+		crm_customization.add_theme_toggle($wrapper.find('.bd-cc-heading-row'));
 		crm_customization.ensure_base_section_styles();
 		this.setup_global_context();
 
@@ -439,34 +465,56 @@ crm_customization.BDControlCenter = class {
 	//  source so every section on every tab inherits.
 	// ─────────────────────────────────────────────
 	setup_global_context() {
+		// A field reports its change late. If × or Clear came first, that change
+		// is old and would bring the removed value back.
+		$('#bdcc-clear-context').closest('.sc-context-bar').on('change awesomplete-selectcomplete', () => {
+			this._edited_version = this._context_version;
+		});
+		const is_old_edit = () => this._syncing_global || this._edited_version !== this._context_version;
+
 		this._global_ctrl_subsidiary = crm_customization.make_link_control(
 			'bdcc-subsidiary-control', 'Subsidairy Company', 'Subsidiary Company',
 			(val) => {
-				if (this._syncing_global) return;
+				if (is_old_edit()) return;
 				if (String(this._wc.subsidiary || '') === String(val || '')) return;
-				this.set_working_context('global', { subsidiary: val });
+				// A request belongs to one pair, and a client is picked within its subsidiary.
+				this.set_working_context('global', { subsidiary: val, business_request: '', ...(val ? {} : { customer: '' }) });
 			}
 		);
 		this._global_ctrl_customer = crm_customization.make_link_control(
 			'bdcc-customer-control', 'Customer', 'Customer',
 			(val) => {
-				if (this._syncing_global) return;
+				if (is_old_edit()) return;
 				if (String(this._wc.customer || '') === String(val || '')) return;
-				this.set_working_context('global', { customer: val });
+				this.set_working_context('global', { customer: val, business_request: '' });
 			}
 		);
 		this._global_ctrl_business_request = crm_customization.make_link_control(
 			'bdcc-business-request-control', 'Business Request', 'Business Request',
 			(val) => {
-				if (this._syncing_global) return;
+				if (is_old_edit()) return;
 				if (String(this._wc.business_request || '') === String(val || '')) return;
-				this.set_working_context('global', { business_request: val });
+				this.pick_business_request(val);
 			}
 		);
-		$('#bdcc-clear-context').on('click', () => {
-			this.set_working_context('global', { subsidiary: '', customer: '', business_request: '' });
-		});
+		$('#bdcc-clear-context').on('click', () => this.clear_working_context());
 		this.update_global_context();
+	}
+
+	clear_working_context() {
+		this.set_working_context('global', { subsidiary: '', customer: '', business_request: '' });
+		// The box the user just left may still be checking its old text, and would show it again.
+		frappe.after_ajax(() => setTimeout(() => this.update_global_context(), 0));
+	}
+
+	/** A request also sets its Subsidiary and Customer, so every tab shows the same scope. */
+	pick_business_request(name) {
+		if (!name) return this.set_working_context('global', { business_request: '' });
+		return frappe.db.get_value('Business Request', name, ['subsidairy_company', 'customer']).then(({ message }) => {
+			if (this._global_ctrl_business_request.get_value() !== name) return;
+			const { subsidairy_company, customer } = message || {};
+			this.set_working_context('global', { business_request: name, subsidiary: subsidairy_company, customer });
+		});
 	}
 
 	update_global_context() {
@@ -510,6 +558,7 @@ crm_customization.BDControlCenter = class {
 	//  stay synchronized with the source values.
 	// ─────────────────────────────────────────────
 	set_working_context(source_tab, opts) {
+		this._context_version = (this._context_version || 0) + 1;
 		const keys = Object.keys(this.tabs);
 		// indexOf returns -1 when the source is the global bar ('global'),
 		// which then behaves as a root source above all tabs.
@@ -671,9 +720,19 @@ crm_customization.BDControlCenter = class {
 		setTimeout(() => apply(false), 0);
 	}
 
+	refresh_shown_tab() {
+		const section = this.sections && this.sections[this.active_tab];
+		if (section && typeof section.on_tab_shown === 'function') section.on_tab_shown();
+	}
+
 	render_tab(tab_key) {
 		const $panel = $(`#bd-cc-panel-${tab_key}`);
-		if ($panel.data('rendered')) return;
+		if ($panel.data('rendered')) {
+			// Optional hook: a section may refresh what another tab changed.
+			const shown = this.sections[tab_key];
+			if (shown && typeof shown.on_tab_shown === 'function') shown.on_tab_shown();
+			return;
+		}
 		$panel.data('rendered', true);
 
 		const cfg = this.tabs[tab_key];
@@ -696,7 +755,7 @@ crm_customization.BDControlCenter = class {
 		// fields only appear once the user clicks New Entry or picks a record
 		// from the left list.
 		const blank_on_open = [
-			'subsidiary_company', 'customer', 'business_request', 'project',
+			'subsidiary_company', 'customer', 'business_request', 'bd_registration', 'bd_gbs', 'bd_tasks', 'project',
 			'client_issue_register', 'company_document_type', 'document_expiration',
 			'customer_portal_document', 'department_officer',
 		];

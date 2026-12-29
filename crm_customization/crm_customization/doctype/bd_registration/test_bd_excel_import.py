@@ -3,12 +3,13 @@
 
 import base64
 from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import frappe
 import openpyxl
 from frappe.utils import add_days, getdate, nowdate
 
-from crm_customization.crm_customization.bd import excel_import
+from crm_customization.crm_customization.bd import excel_import, excel_sheet
 from crm_customization.crm_customization.doctype.bd_registration import test_bd_registration as base
 
 
@@ -171,6 +172,20 @@ class TestBDExcelImport(base.TestBDRegistration):
 		self.assertBlocked("no filled rows", excel_import.check_stages, self.package.name, self.stage_file())
 		follow_ups = self.fill(excel_import.get_follow_up_template(self.registration), {"Feedback": "x"})
 		self.assertBlocked("Columns not found", excel_import.check_stages, self.package.name, follow_ups)
+
+	def test_files_that_would_use_up_the_server_are_refused(self):
+		output = BytesIO()
+		with ZipFile(output, "w", ZIP_DEFLATED) as archive:
+			archive.writestr("xl/workbook.xml", b" " * (excel_sheet.MAX_UNPACKED_BYTES + 1))
+		bomb = "data:x;base64," + base64.b64encode(output.getvalue()).decode()
+		self.assertBlocked("too large", excel_import.check_stages, self.package.name, bomb)
+
+		book = openpyxl.Workbook()
+		book.active["XFD1048576"] = "x"
+		output = BytesIO()
+		book.save(output)
+		far_cell = "data:x;base64," + base64.b64encode(output.getvalue()).decode()
+		self.assertBlocked("below row", excel_import.check_stages, self.package.name, far_cell)
 
 	def test_access_is_checked(self):
 		file = self.stage_file(self.row("PQ Project"))

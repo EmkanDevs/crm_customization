@@ -33,6 +33,17 @@ def task_query_conditions(user: str | None = None) -> str:
 	)
 
 
+def task_child_query_conditions(user: str | None = None, doctype: str | None = None) -> str:
+	"""Hook: the rows of a Task follow the Task. Rows of a BD Checklist are left alone."""
+	condition = task_query_conditions(user)
+	if not condition:
+		return ""
+	return (
+		f"(`tab{doctype}`.parenttype != 'Task'"
+		f" or `tab{doctype}`.parent in (select `tabTask`.name from `tabTask` where {condition}))"
+	)
+
+
 def has_task_permission(doc, user: str | None = None) -> bool:
 	"""Hook: opening or saving one Task. A new Task is checked by `check_new_task`."""
 	user = user or frappe.session.user
@@ -52,6 +63,15 @@ def check_new_task(doc) -> None:
 	if doc.bd_owner != frappe.session.user:
 		frappe.throw(
 			_("You can only create BD Tasks for yourself, or sub-tasks in your own stages."),
+			frappe.PermissionError,
+		)
+
+
+def check_can_delete_stage() -> None:
+	"""BD people get delete on Task from Projects User, but a stage holds the history of the work."""
+	if not {"BD Manager", "System Manager"} & set(frappe.get_roles()):
+		frappe.throw(
+			_("Only a BD Manager can delete a BD stage. Set its status to Cancelled instead."),
 			frappe.PermissionError,
 		)
 

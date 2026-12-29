@@ -258,6 +258,11 @@ after_migrate = [
 
 permission_query_conditions = {
     "Task": "crm_customization.crm_customization.bd.access.task_query_conditions",
+    # Frappe checks a child table against the role on Task, not against each Task.
+    "BD Follow-up": "crm_customization.crm_customization.bd.access.task_child_query_conditions",
+    "BD Checklist Document": "crm_customization.crm_customization.bd.access.task_child_query_conditions",
+    "BD Checklist Step": "crm_customization.crm_customization.bd.access.task_child_query_conditions",
+    "BD GBS Project": "crm_customization.crm_customization.bd.access.task_child_query_conditions",
 }
 
 has_permission = {
@@ -273,7 +278,6 @@ doc_events = {
         "on_trash": "crm_customization.crm_customization.bd.task_events.on_trash",
     },
     "Project": {
-        "after_insert": "crm_customization.crm_customization.doc_events.project.update_br_status",
         "on_update": "crm_customization.crm_customization.doc_events.project.update_br_status"
     }
 }

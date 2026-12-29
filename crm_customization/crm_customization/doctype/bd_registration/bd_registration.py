@@ -7,6 +7,7 @@ from frappe.model.document import Document
 from frappe.utils import getdate
 
 from crm_customization.crm_customization.bd import stage_rules as rules
+from crm_customization.crm_customization.bd.stage_queries import get_registration_task
 from crm_customization.crm_customization.bd.task_events import registration_mirror
 
 
@@ -31,7 +32,7 @@ class BDRegistration(Document):
 			frappe.flags.deleting_bd_registration = None
 
 	def get_registration_task(self):
-		name = frappe.db.get_value("Task", {"bd_registration": self.name, "bd_stage": rules.REGISTRATION})
+		name = get_registration_task(self.name)
 		if not name:
 			frappe.throw(_("{0} has no Registration Task.").format(self.name))
 		return frappe.get_doc("Task", name)

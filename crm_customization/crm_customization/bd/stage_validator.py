@@ -8,6 +8,7 @@ from frappe import _
 from frappe.utils import getdate, nowdate
 
 from crm_customization.crm_customization.bd import stage_rules as rules
+from crm_customization.crm_customization.bd.stage_queries import get_registration_task
 
 # What a stage is. Changing any of these would rewrite history.
 FIXED_FIELDS = (
@@ -63,7 +64,7 @@ class StageValidator:
 		doc.bd_gbs = doc.bd_category = None
 		if not doc.bd_registration:
 			frappe.throw(_("BD Registration is required."))
-		if frappe.db.exists("Task", {"bd_registration": doc.bd_registration, "bd_stage": rules.REGISTRATION}):
+		if get_registration_task(doc.bd_registration):
 			frappe.throw(_("{0} already has its Registration Task.").format(doc.bd_registration))
 
 	def _check_new_package_stage(self):

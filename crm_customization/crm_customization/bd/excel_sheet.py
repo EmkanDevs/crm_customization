@@ -8,7 +8,7 @@ import binascii
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from io import BytesIO
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 import frappe
 import openpyxl
@@ -21,6 +21,11 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 MAX_ROWS = 200
 MAX_FILE_BYTES = 5 * 1024 * 1024
+# An .xlsx is a zip, so a small file can unpack to gigabytes.
+MAX_UNPACKED_BYTES = 20 * 1024 * 1024
+# One cell far outside the table would make the reader walk millions of empty cells.
+MAX_SHEET_ROWS = 10_000
+MAX_SHEET_COLUMNS = 100
 MAX_DATA_LENGTH = 140
 
 DATA_SHEET = "Data"
@@ -139,14 +144,10 @@ def _add_list_rule(sheet, cells, source):
 
 def read_rows(dataurl: str, columns: list[Column]) -> tuple[list[Row], str]:
 	"""Return the filled rows, and the record the template was made for."""
-	workbook = _open(dataurl)
-	sheet = workbook[DATA_SHEET] if DATA_SHEET in workbook.sheetnames else workbook.worksheets[0]
-	target = str(workbook[GUIDE_SHEET]["B1"].value or "") if GUIDE_SHEET in workbook.sheetnames else ""
-
-	lines = sheet.iter_rows(values_only=True)
-	positions = _find_columns(next(lines, ()), columns)
+	lines, target = _read_workbook(dataurl)
+	positions = _find_columns(lines[0] if lines else (), columns)
 	rows = []
-	for number, cells in enumerate(lines, start=2):
+	for number, cells in enumerate(lines[1:], start=2):
 		if all(_text(cell) == "" for cell in cells):
 			continue
 		if len(rows) == MAX_ROWS:
@@ -157,17 +158,49 @@ def read_rows(dataurl: str, columns: list[Column]) -> tuple[list[Row], str]:
 	return rows, target
 
 
-def _open(dataurl):
+def _read_workbook(dataurl):
+	"""The lines of the data sheet, and the record the template was made for."""
+	content = _decode(dataurl)
+	try:
+		_check_unpacked_size(content)
+		# Read-only mode streams the cells, so errors in the file can also appear while reading.
+		workbook = openpyxl.load_workbook(BytesIO(content), data_only=True, read_only=True)
+		sheet = workbook[DATA_SHEET] if DATA_SHEET in workbook.sheetnames else workbook.worksheets[0]
+		target = str(workbook[GUIDE_SHEET]["B1"].value or "") if GUIDE_SHEET in workbook.sheetnames else ""
+		return _read_lines(sheet), target
+	except (BadZipFile, InvalidFileException, KeyError, IndexError, ValueError, OSError, SyntaxError):
+		frappe.throw(_("This is not a valid .xlsx file. Download the template and fill it."))
+
+
+def _decode(dataurl):
 	try:
 		content = base64.b64decode(dataurl.split(",", 1)[-1], validate=True)
 	except (binascii.Error, ValueError):
 		content = b""
 	if len(content) > MAX_FILE_BYTES:
 		frappe.throw(_("The file is too large."))
-	try:
-		return openpyxl.load_workbook(BytesIO(content), data_only=True)
-	except (BadZipFile, InvalidFileException, KeyError, ValueError, OSError):
-		frappe.throw(_("This is not a valid .xlsx file. Download the template and fill it."))
+	return content
+
+
+def _check_unpacked_size(content):
+	with ZipFile(BytesIO(content)) as archive:
+		if sum(entry.file_size for entry in archive.infolist()) > MAX_UNPACKED_BYTES:
+			frappe.throw(_("The file is too large."))
+
+
+def _read_lines(sheet):
+	# The size written in the file may be wrong.
+	sheet.reset_dimensions()
+	lines = []
+	for cells in sheet.iter_rows(values_only=True, max_col=MAX_SHEET_COLUMNS):
+		if len(lines) == MAX_SHEET_ROWS:
+			frappe.throw(
+				_("The sheet has cells below row {0}. Delete the empty rows under your data and upload again.").format(
+					MAX_SHEET_ROWS
+				)
+			)
+		lines.append(cells)
+	return lines
 
 
 def _find_columns(header, columns):

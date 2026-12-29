@@ -4,7 +4,7 @@ import json
 import frappe
 from frappe import _
 
-from frappe.utils.xlsxutils import make_xlsx, read_xlsx_file_from_attached_file
+from frappe.utils.xlsxutils import make_xlsx
 
 
 @frappe.whitelist(allow_guest=False)
@@ -56,39 +56,3 @@ def get_subsidiary_clients(subsidiary=None):
 			clients.append(client)
 
 	return clients
-
-
-@frappe.whitelist(allow_guest=False)
-def read_task_table_upload(dataurl=None, file_name=""):
-	"""Read rows from an uploaded .xlsx data URL. Row 0 is the header."""
-	from datetime import date, datetime, time
-
-	if not dataurl:
-		frappe.throw(_("No file content provided."))
-
-	name = (file_name or "").lower()
-	if not name.endswith(".xlsx"):
-		frappe.throw(_("Please upload a valid .xlsx file."))
-
-	content = base64.b64decode(dataurl.split(",", 1)[-1])
-	rows = read_xlsx_file_from_attached_file(fcontent=content)
-
-	cleaned = []
-	for row in rows or []:
-		clean_row = []
-		for cell in row:
-			if cell is None:
-				clean_row.append("")
-			elif isinstance(cell, datetime):
-				clean_row.append(cell.strftime("%Y-%m-%d %H:%M:%S"))
-			elif isinstance(cell, date):
-				clean_row.append(cell.strftime("%Y-%m-%d"))
-			elif isinstance(cell, time):
-				clean_row.append(cell.strftime("%H:%M:%S"))
-			elif isinstance(cell, float) and cell.is_integer():
-				clean_row.append(str(int(cell)))
-			else:
-				clean_row.append(str(cell))
-		cleaned.append(clean_row)
-
-	return cleaned

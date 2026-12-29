@@ -4,6 +4,7 @@
 from pathlib import Path
 
 import frappe
+from frappe.client import get, get_list, save
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, getdate, nowdate
 
@@ -89,6 +90,21 @@ class TestBDRegistration(FrappeTestCase):
 		self.assertEqual(len(task.bd_documents), 5)
 		self.assertEqual(task.is_group, 1)
 		self.assertEqual(self.open_todos(task), [self.sara.name])
+		self.assertEqual(registration.reg_status, "Not Started")
+
+	def test_copy_of_another_type_is_not_the_registration_task(self):
+		registration = self.register()
+		task = registration.get_registration_task()
+		copy = frappe.copy_doc(task)
+		copy.update({"type": None, "bd_status": "Completed"})
+		copy.insert()
+		# The copy is the newest match, so a lookup without the type would pick it.
+		frappe.db.set_value("Task", copy.name, "modified", add_days(task.modified, 1), update_modified=False)
+
+		self.assertEqual(registration.get_registration_task().name, task.name)
+		self.assertBlocked("only after the registration", make, "BD GBS", registration=registration.name, gbs="Civil")
+		registration.reload()
+		registration.save()
 		self.assertEqual(registration.reg_status, "Not Started")
 
 	def test_same_pair_is_rejected(self):
@@ -612,6 +628,54 @@ class TestBDRegistration(FrappeTestCase):
 		self.assertTrue(task.has_permission("write"))
 		self.assertEqual(api.get_stage_counts()["Registration"]["total"] >= 1, True)
 
+	def test_only_a_manager_deletes_a_stage(self):
+		package = self.approved_package()
+		task = self.stage(package, bd_category="9COM", owner=self.omar)
+		ordinary = make("Task", subject="Ordinary task")
+		self.as_bd_user(self.omar)
+		self.assertRaises(frappe.PermissionError, frappe.delete_doc, "Task", task.name)
+		frappe.delete_doc("Task", ordinary.name)
+
+		frappe.set_user("Administrator")
+		self.as_bd_user(self.sara, "BD Manager")
+		frappe.delete_doc("Task", task.name)
+		self.assertFalse(frappe.db.exists("Task", task.name))
+
+	# Business Request of a Project
+
+	def business_request(self):
+		# Only the link matters here, so the other fields may stay empty.
+		request = frappe.new_doc("Business Request")
+		request.update({"customer": self.client.name, "subsidairy_company": self.subsidiary.name, "status": "New"})
+		return request.insert(ignore_mandatory=True).name
+
+	def request_status(self, request):
+		return frappe.db.get_value("Business Request", request, "status")
+
+	def test_project_updates_its_request_only_when_the_status_changes(self):
+		request = self.business_request()
+		project = make_project("BD Test Request")
+		project.update({"custom_business_request": request})
+		project.save()
+		self.assertEqual(self.request_status(request), "On-Going")
+
+		frappe.db.set_value("Business Request", request, "status", "Planned")
+		project.reload().save()
+		self.assertEqual(self.request_status(request), "Planned")
+		project.update({"status": "Cancelled"})
+		project.save()
+		self.assertEqual(self.request_status(request), "Cancel")
+
+	def test_a_hidden_request_cannot_be_linked_to_a_project(self):
+		request = self.business_request()
+		project = make_project("BD Test Hidden Request")
+		self.as_bd_user(self.omar)
+		self.assertFalse(frappe.has_permission("Business Request", "read", doc=request))
+		project = frappe.get_doc("Project", project.name)
+		project.custom_business_request = request
+		self.assertRaises(frappe.PermissionError, project.save)
+		self.assertEqual(self.request_status(request), "New")
+
 	def test_phase_2_limits_people_to_their_own_tasks(self):
 		package = self.approved_package()
 		sara_stage = self.stage(package, bd_category="9COM")
@@ -645,6 +709,55 @@ class TestBDRegistration(FrappeTestCase):
 		frappe.set_user("Administrator")
 		self.as_bd_user(self.sara, "BD Manager")
 		self.assertEqual(len(frappe.get_list("Task", {"bd_registration": package.registration})), 5)
+
+	def test_phase_2_limits_the_rows_of_a_task(self):
+		package = self.approved_package()
+		stages = [self.stage(package, "RFQ Invitation", owner) for owner in (self.sara, self.omar)]
+		for stage in stages:
+			stage.append("bd_follow_ups", {"party": "External", "feedback": "Call back"})
+			stage.append("bd_projects", {"project_name": "BD Test Tower"})
+			stage.save()
+		names = [stage.name for stage in stages]
+
+		def parents(doctype):
+			rows = get_list(doctype, ["parent"], {"parent": ("in", names)}, parent="Task", limit_page_length=0)
+			return {row.parent for row in rows}
+
+		tables = ("BD Follow-up", "BD Checklist Document", "BD Checklist Step", "BD GBS Project")
+		self.as_bd_user(self.omar)
+		for table in tables:
+			self.assertEqual(parents(table), set(names), table)
+
+		frappe.db.set_single_value("BD Settings", "phase", "2")
+		for table in tables:
+			self.assertEqual(parents(table), {names[1]}, table)
+		# The checklist itself uses the same tables, and stays readable.
+		self.assertTrue(get_list("BD Checklist Step", filters={"parenttype": "BD Checklist"}, parent="BD Checklist"))
+
+		frappe.set_user("Administrator")
+		self.as_bd_user(self.sara, "BD Manager")
+		self.assertEqual(parents("BD Follow-up"), set(names))
+
+	def test_a_row_cannot_be_opened_or_changed_past_its_task(self):
+		stage = self.stage(self.approved_package(), "RFQ Invitation")
+		stage.append("bd_follow_ups", {"party": "External", "feedback": "Call back"})
+		stage.save()
+		row = stage.bd_follow_ups[0]
+		self.as_bd_user(self.omar)
+
+		# Phase 1: everyone reads it, but a change goes through the Task and its rules.
+		self.assertEqual(get("BD Follow-up", row.name, parent="Task")["feedback"], "Call back")
+		changed = {**row.as_dict(convert_dates_to_str=True), "added_by": self.omar.name}
+		self.assertRaises(frappe.PermissionError, save, changed)
+
+		frappe.db.set_single_value("BD Settings", "phase", "2")
+		self.assertRaises(frappe.PermissionError, get, "BD Follow-up", row.name, parent="Task")
+		filters = {"feedback": ("like", "Call%")}
+		self.assertRaises(frappe.PermissionError, get, "BD Follow-up", filters=filters, parent="Task")
+
+		frappe.set_user("Administrator")
+		self.as_bd_user(self.sara)
+		self.assertEqual(get("BD Follow-up", row.name, parent="Task")["feedback"], "Call back")
 
 	def test_phase_2_handover_moves_the_sub_tasks(self):
 		package = self.approved_package()

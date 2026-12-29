@@ -7,6 +7,7 @@ from frappe.model.document import Document
 
 from crm_customization.crm_customization.bd import stage_rules as rules
 from crm_customization.crm_customization.bd.gbs_projects import check_new_links
+from crm_customization.crm_customization.bd.stage_queries import get_registration_task
 
 
 class BDGBS(Document):
@@ -22,10 +23,7 @@ class BDGBS(Document):
 		check_new_links(self)
 
 	def _check_registration_is_approved(self):
-		status = frappe.db.get_value(
-			"Task", {"bd_registration": self.registration, "bd_stage": rules.REGISTRATION}, "bd_status"
-		)
-		if status not in rules.POSITIVE:
+		if get_registration_task(self.registration, "bd_status") not in rules.POSITIVE:
 			frappe.throw(_("A GBS can be added only after the registration is Completed or Qualified."))
 
 	def _check_duplicate(self):

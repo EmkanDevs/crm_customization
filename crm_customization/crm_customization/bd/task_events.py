@@ -62,10 +62,13 @@ def on_update(doc, method=None):
 
 
 def on_trash(doc, method=None):
-	if not is_stage_task(doc) or doc.bd_stage != rules.REGISTRATION:
+	if not is_stage_task(doc):
 		return
-	if frappe.flags.deleting_bd_registration != doc.bd_registration:
-		frappe.throw(_("Delete the BD Registration {0} instead of its Task.").format(doc.bd_registration))
+	if doc.bd_stage == rules.REGISTRATION:
+		if frappe.flags.deleting_bd_registration != doc.bd_registration:
+			frappe.throw(_("Delete the BD Registration {0} instead of its Task.").format(doc.bd_registration))
+		return
+	access.check_can_delete_stage()
 
 
 def registration_mirror(task) -> dict:

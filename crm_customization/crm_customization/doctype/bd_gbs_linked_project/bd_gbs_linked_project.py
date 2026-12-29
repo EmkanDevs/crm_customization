@@ -1,8 +1,8 @@
 # Copyright (c) 2026, Finbyz and contributors
 # For license information, please see license.txt
 
-from frappe.model.document import Document
+from crm_customization.crm_customization.bd.child_row import BDChildRow
 
 
-class BDGBSLinkedProject(Document):
+class BDGBSLinkedProject(BDChildRow):
 	pass

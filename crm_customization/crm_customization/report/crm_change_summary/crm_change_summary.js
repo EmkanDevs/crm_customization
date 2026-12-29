@@ -99,7 +99,8 @@ frappe.query_reports["CRM Change Summary"] = {
 
         // ── Change detail — highlight the → arrow ────────────────────
         if (column.fieldname === "summary" && data.summary) {
-            const formatted = data.summary
+            // Version keeps raw values: Frappe does not clean HTML out of Attach and Code fields.
+            const formatted = frappe.utils.escape_html(data.summary)
                 .replace(/\[([^\]]*)\] → \[([^\]]*)\]/g, (_, old, nw) =>
                     `<span style="color:#c0392b; font-weight:600">[${old}]</span>` +
                     ` <span style="color:#888">→</span> ` +

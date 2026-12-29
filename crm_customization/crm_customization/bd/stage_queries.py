@@ -38,6 +38,17 @@ def get_stage_task(name, permission):
 	return task
 
 
+def get_registration_task(registration, fieldname="name"):
+	"""A value of the Registration Task. A Task of another type can carry the same BD fields, for example a copy."""
+	filters = {
+		"type": rules.BD_TASK_TYPE,
+		"parent_task": ("is", "not set"),
+		"bd_registration": registration,
+		"bd_stage": rules.REGISTRATION,
+	}
+	return frappe.db.get_value("Task", filters, fieldname)
+
+
 def get_stages(filters):
 	stages = frappe.get_list(
 		"Task",

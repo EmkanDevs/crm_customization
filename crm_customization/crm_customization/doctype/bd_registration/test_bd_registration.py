@@ -385,15 +385,13 @@ class TestBDRegistration(FrappeTestCase):
 		self.assertEqual([(row.shown_status, row.state) for row in rows], [("Completed", "Closed")])
 
 	def test_working_sub_task(self):
-		has_working = "Working" in frappe.get_meta("Task").get_options("status").split("\n")
-		working = "Working" if has_working else "In-Progress"
 		task = self.register().get_registration_task()
 		name = task_api.create_sub_task(task.name, "Bank letter", self.omar.name)
 		frappe.set_user(self.omar.name)
-		for status, saved in (("Completed", "Completed"), ("Working", working)):
+		for status in ("Completed", "Working"):
 			opened_at = str(task_api.get_task_page(name)["task"]["modified"])
 			task_api.save_sub_task(name, opened_at, status)
-			self.assertEqual(frappe.db.get_value("Task", name, "status"), saved)
+			self.assertEqual(frappe.db.get_value("Task", name, "status"), status)
 
 		self.assertIsNone(frappe.db.get_value("Task", name, "completed_on"))
 		self.assertEqual(task_api.get_task_page(name)["task"]["status"], "Working")

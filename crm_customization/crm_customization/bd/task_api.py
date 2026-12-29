@@ -156,7 +156,7 @@ def save_sub_task(name: str, modified: str, status: str, exp_end_date: str | Non
 	if status not in SUB_TASK_STATUSES:
 		frappe.throw(_("Select a valid Status."))
 	check_not_changed(task, modified)
-	task.update({"status": _saved_status(status), "exp_end_date": exp_end_date or None})
+	task.update({"status": status, "exp_end_date": exp_end_date or None})
 	task.save()
 
 
@@ -221,15 +221,8 @@ def _describe(row):
 	return row
 
 
-def _saved_status(status):
-	"""productivity_next replaces ERPNext's Working option on Task with In-Progress."""
-	options = frappe.get_meta("Task").get_options("status").split("\n")
-	return "In-Progress" if status == "Working" and status not in options else status
-
-
 def _sub_task_status(status):
-	"""productivity_next renames Open by its dates: Unplanned, Scheduled or Overdue."""
-	status = "Working" if status == "In-Progress" else status
+	"""ERPNext marks a late Task Overdue. The screen shows that on its own, next to Open."""
 	return status if status in SUB_TASK_STATUSES else "Open"
 
 

@@ -7,4 +7,3 @@
 crm_customization.patches.set_bd_task_serial_numbers
 crm_customization.patches.add_task_follow_ups_and_acl_msa_category
 crm_customization.patches.clean_bd_task_follow_ups
-crm_customization.patches.copy_bd_checklists_from_process_flow

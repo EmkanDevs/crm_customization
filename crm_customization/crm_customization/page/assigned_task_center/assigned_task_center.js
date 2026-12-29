@@ -998,8 +998,8 @@ crm_customization.AssignedTaskCenter = class {
 
         // Assignment view
         if (me.filters.view === 'assigned_to') {
-            // Tasks assigned to the selected user (Task.assignee).
-            if (me.filters.user) filters.push(['assignee', '=', me.filters.user]);
+            // Tasks assigned to the selected user (the standard Assigned To).
+            if (me.filters.user) filters.push(['_assign', 'like', `%"${me.filters.user}"%`]);
         } else {
             // "Assigned by Me" – tasks the logged-in user owns/created.
             filters.push(['owner', '=', frappe.session.user]);
@@ -1282,7 +1282,7 @@ crm_customization.PTMRecordsPane = class extends crm_customization.BDCCListPane 
         // `name`, the other on `subject`) and merge/deduplicate the results so
         // exact task-ID lookups and subject searches both work.
         const req = ++this._task_search_request;
-        const FIELDS = ['name', 'subject', 'status', 'priority', 'exp_end_date', 'assignee', 'project', 'is_group', 'parent_task', 'progress'];
+        const FIELDS = ['name', 'subject', 'status', 'priority', 'exp_end_date', 'project', 'is_group', 'parent_task', 'progress'];
         const ORDER  = 'modified desc';
         const LIMIT  = 50;
         const STATUS = this.task_filters();
@@ -1528,7 +1528,7 @@ crm_customization.PTMRecordsPane = class extends crm_customization.BDCCListPane 
             method: 'frappe.client.get_list',
             args: {
                 doctype: 'Task',
-                fields: ['name', 'subject', 'status', 'priority', 'exp_end_date', 'assignee', 'is_group', 'parent_task', 'progress'],
+                fields: ['name', 'subject', 'status', 'priority', 'exp_end_date', 'is_group', 'parent_task', 'progress'],
                 filters: [['project', '=', project], ...this.task_filters()],
                 order_by: 'modified desc',
                 limit_page_length: 200,
@@ -2005,11 +2005,6 @@ crm_customization.PTMRecordsPane = class extends crm_customization.BDCCListPane 
                 'idx', '_user_tags', '_comments', '_assign', '_liked_by',
                 'parent', 'parentfield', 'parenttype',
             ];
-            // These Task process fields are managed on the original DocType form.
-            if (doctype === 'Task') {
-                skip_fields.push('process_flow', 'document_url',
-                    'process_flow_steps', 'process_flow_checks');
-            }
             const groups = [];
             const field_status = {};
             let current = null;

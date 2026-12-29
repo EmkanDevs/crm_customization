@@ -29,32 +29,23 @@ def before_insert(doc, method=None):
 
 
 def before_validate(doc, method=None):
-	if doc.get("type") == rules.BD_TASK_TYPE and not hasattr(doc, "lead"):
-		# productivity_next reads doc.lead when a Task completes, and fails on
-		# a site where Task has no such field.
-		doc.lead = None
-
 	before = doc.get_doc_before_save()
 	if is_stage_task(doc) or (before and is_stage_task(before)):
 		_set_owner_user(doc)
-		_copy_to_productivity(doc)
 		access.check_new_task(doc)
 		StageValidator(doc, before).run()
 		_set_native_fields(doc)
 	elif is_sub_task(doc):
 		_link_sub_task(doc)
-		_read_from_productivity(doc, before)
-		_copy_to_productivity(doc)
 		access.check_new_task(doc)
 
 
 def before_save(doc, method=None):
-	"""productivity_next turns an Overdue group Task back to Open on each save."""
+	"""An open stage maps to Open on each save, so mark a late one Overdue again."""
 	if not is_stage_task(doc) or doc.status != "Open" or not doc.exp_end_date:
 		return
 	if getdate(doc.exp_end_date) < getdate():
 		doc.status = "Overdue"
-		_refresh_color(doc)
 
 
 def on_update(doc, method=None):
@@ -114,21 +105,6 @@ def _set_owner_user(doc):
 	doc.bd_assignee = doc.bd_owner
 
 
-def _copy_to_productivity(doc):
-	"""productivity_next has its own Assignee on Task. Not every site has that app."""
-	if doc.meta.has_field("assignee"):
-		doc.assignee = doc.bd_assignee
-
-
-def _read_from_productivity(doc, before):
-	"""A sub-task may be given to someone on the Task form, which shows Assignee there."""
-	if not doc.meta.has_field("assignee"):
-		return
-	changed = before and before.assignee != doc.assignee and before.bd_assignee == doc.bd_assignee
-	if changed or not doc.bd_assignee:
-		doc.bd_assignee = doc.assignee
-
-
 def _set_native_fields(doc):
 	doc.is_group = 1
 	doc.status = rules.native_status(doc.bd_status)
@@ -138,7 +114,6 @@ def _set_native_fields(doc):
 		doc.completed_by = None
 	elif not doc.completed_by and frappe.session.user != "Administrator":
 		doc.completed_by = frappe.session.user
-	_refresh_color(doc)
 
 	# ERPNext refuses to complete a Task with open children for everyone, but
 	# the BD Manager is exempt. The link itself stays on the child's parent_task.
@@ -148,11 +123,6 @@ def _set_native_fields(doc):
 
 def _is_closed(task):
 	return frappe.db.get_value("Task", task, "status") in ("Completed", "Cancelled")
-
-
-def _refresh_color(doc):
-	if hasattr(doc, "set_color"):
-		doc.set_color()
 
 
 def _link_sub_task(doc):

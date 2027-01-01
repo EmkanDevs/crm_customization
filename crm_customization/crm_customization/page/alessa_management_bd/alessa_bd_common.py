@@ -261,39 +261,6 @@ def derive_opportunity_stage(row):
 
 
 # ---------------------------------------------------------------------------
-# Derived row predicates
-# ---------------------------------------------------------------------------
-
-def is_reg_completed(row):
-    return norm_lower(row.get("registration_status")) in ("completed", "registered")
-
-
-def is_pq_completed(row):
-    return norm_lower(row.get("pq_status")) in ("completed", "qualified")
-
-
-def is_rfq_active(row):
-    stage = norm_lower(row.get("raw_stage"))
-    return stage == "rfq invitation" or "rfq" in stage
-
-
-def is_direct(row):
-    return norm_lower(row.get("raw_stage")) == "direct"
-
-
-def is_reg_pending(row):
-    return norm_lower(row.get("registration_status")) in ("pending", "in process", "pending approval")
-
-
-def is_pq_pending(row):
-    return norm_lower(row.get("pq_status")) in ("pending", "in process", "pending approval")
-
-
-def is_done(row):
-    return is_reg_completed(row) or is_pq_completed(row)
-
-
-# ---------------------------------------------------------------------------
 # Fetching + filtering
 # ---------------------------------------------------------------------------
 

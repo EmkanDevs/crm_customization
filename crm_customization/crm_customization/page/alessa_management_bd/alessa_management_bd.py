@@ -1,27 +1,23 @@
-"""Business Development Management Dashboard — backend service.
+"""Business Development Management Dashboard: server side.
 
-All values are calculated from the shared canonical dataset produced by
-``crm_customization.crm_customization.alessa_bd_common`` so the dashboard, the
-Registration & Qualification report and the Business Request Insights report
-interpret the source records identically.
+Every number comes from `bd/combined_rows.py`, the same list as the
+Registration and Qualification report. One row is one stage of work. A
+registration is counted once for each company and client.
 """
 
+from collections import Counter
 from datetime import date, timedelta
 
 import frappe
 from frappe import _
 
+from crm_customization.crm_customization.bd import stage_rules as rules
+from crm_customization.crm_customization.bd.combined_rows import NEW, get_combined_rows, is_open, is_won, pair
+from crm_customization.crm_customization.bd.report_rows import can_read_stages
 from crm_customization.crm_customization.page.alessa_management_bd.alessa_bd_common import (
     PIPELINE_CATEGORIES,
     REG_VS_PQ_CATEGORIES,
-    build_canonical_rows,
-    is_direct,
-    is_done,
-    is_pq_completed,
-    is_pq_pending,
-    is_reg_completed,
-    is_reg_pending,
-    is_rfq_active,
+    STARTED_STATUSES,
     norm,
     norm_lower,
     normalize_filters,
@@ -41,7 +37,7 @@ _ACTIVE_MONTH_COUNT = 12
 
 
 @frappe.whitelist(allow_guest=False)
-def get_filter_options():
+def get_filter_options() -> dict:
     """Return the dropdown options used by the dashboard filter bar."""
     customers = frappe.get_list(
         "Customer",
@@ -93,8 +89,8 @@ def get_filter_options():
         "users": users,
         # Opportunity stages are always the DERIVED exclusive stages — never raw child.stage.
         "stages": list(PIPELINE_CATEGORIES),
-        "registration_statuses": _with_blank(reg_statuses),
-        "pq_statuses": _with_blank(pq_statuses),
+        "registration_statuses": _with_blank([*rules.STATUSES, *reg_statuses]),
+        "pq_statuses": _with_blank([*rules.STATUSES, *pq_statuses]),
         "priorities": ["High", "Medium", "Low"],
     }
 
@@ -112,46 +108,31 @@ def _distinct_column(doctype, fieldname, parent_doctype=None):
 
 
 def _with_blank(values):
-    options = [v for v in values if norm(v)]
+    options = list(dict.fromkeys(v for v in values if norm(v)))
     options.append("Blank")
     return options
 
 
 @frappe.whitelist(allow_guest=False)
-def get_dashboard_data(filters=None):
+def get_dashboard_data(filters: str | dict | None = None) -> dict:
     """Return every dashboard KPI/chart/table from one filtered canonical set."""
     filters = normalize_filters(filters)
-    rows = build_canonical_rows(filters)
+    rows = get_combined_rows(filters)
 
     today = date.today()
     in_14_days = today + timedelta(days=14)
     thirty_days_ago = today - timedelta(days=30)
 
-    clients_records = len(rows)
-    reg_completed = sum(1 for r in rows if is_reg_completed(r))
-    pq_completed = sum(1 for r in rows if is_pq_completed(r))
-    rfq_active = sum(1 for r in rows if is_rfq_active(r))
-    direct = sum(1 for r in rows if is_direct(r))
-    reg_pending = sum(1 for r in rows if is_reg_pending(r))
-    pq_pending = sum(1 for r in rows if is_pq_pending(r))
-    high_priority = sum(1 for r in rows if r["priority"] == "High")
+    registrations = _registrations(rows)
+    open_rows = [row for row in rows if is_open(row)]
+    targets = [row["target_date"] for row in open_rows if row["target_date"]]
+    overdue_actions = sum(1 for target in targets if target < today)
+    due_next_14 = sum(1 for target in targets if today <= target <= in_14_days)
+    high_priority = len({row["record"] for row in open_rows if row["priority"] == "High"})
+    stale_followup = sum(
+        1 for row in open_rows if row["last_follow_up"] and row["last_follow_up"] < thirty_days_ago
+    )
 
-    overdue_actions = 0
-    due_next_14 = 0
-    stale_followup = 0
-    for row in rows:
-        if is_done(row):
-            continue
-        target = row["target_date"]
-        if target and target < today:
-            overdue_actions += 1
-        if target and today <= target <= in_14_days:
-            due_next_14 += 1
-        if row["last_follow_up"] and row["last_follow_up"] < thirty_days_ago and row["next_action"]:
-            stale_followup += 1
-
-    pipeline_values = _pipeline_values(rows)
-    reg_vs_pq = _reg_vs_pq(rows)
     management_attention = {
         "overdue_actions": overdue_actions,
         "due_next_14": due_next_14,
@@ -161,23 +142,27 @@ def get_dashboard_data(filters=None):
     }
 
     return {
-        "clients_records": clients_records,
-        "reg_completed": reg_completed,
-        "pq_completed": pq_completed,
-        "rfq_active": rfq_active,
-        "direct": direct,
+        "clients_records": len({row["record"] for row in rows}),
+        "stage_rows": len(rows),
+        "reg_completed": sum(1 for status in registrations.values() if is_won(status)),
+        "pq_completed": sum(1 for row in rows if is_won(row["pq_result"])),
+        "rfq_active": sum(1 for row in open_rows if row["raw_stage"] == rules.RFQ_INVITATION),
+        "direct": sum(1 for row in rows if norm_lower(row["raw_stage"]) == "direct"),
         "overdue_actions": overdue_actions,
         "due_next_14": due_next_14,
         "high_priority": high_priority,
-        "reg_pending": reg_pending,
-        "pq_pending": pq_pending,
-        "pipeline": {"categories": list(PIPELINE_CATEGORIES), "values": pipeline_values},
-        "reg_vs_pq": reg_vs_pq,
+        "reg_pending": sum(1 for status in registrations.values() if _is_started(status)),
+        "pq_pending": sum(1 for row in rows if _is_started(row["pq_result"])),
+        "pipeline": {"categories": list(PIPELINE_CATEGORIES), "values": _pipeline_values(rows)},
+        "reg_vs_pq": _reg_vs_pq(rows, registrations),
         "management_attention": management_attention,
         "monthly_progress": _monthly_progress(rows, today),
         "owner_performance": _owner_performance(rows, today),
         "data_completeness": _data_completeness(rows),
-        "priority_actions": _priority_actions(rows, today, thirty_days_ago),
+        "priority_actions": _priority_actions(open_rows, today, thirty_days_ago),
+        "message": ""
+        if can_read_stages()
+        else _("New BD Tasks are not shown, because you do not have access to them."),
     }
 
 
@@ -185,41 +170,54 @@ def get_dashboard_data(filters=None):
 # Section builders
 # ---------------------------------------------------------------------------
 
+def _registrations(rows):
+    """{(company, client): status}. Old data repeats one registration on many rows, so the best status wins."""
+    ranks = (is_won, _is_started, lambda status: status in rules.NEGATIVE, bool)
+
+    def rank(status):
+        return next((index for index, matches in enumerate(ranks) if matches(status)), len(ranks))
+
+    best = {}
+    for row in rows:
+        status = row["reg_result"]
+        if status is None:
+            continue
+        key = pair(row)
+        if key not in best or rank(status) < rank(best[key]):
+            best[key] = status
+    return best
+
+
+def _is_started(status):
+    """Open work that someone has started and that is not on hold."""
+    status = norm_lower(status)
+    return status in STARTED_STATUSES and status != "on hold"
+
+
 def _pipeline_values(rows):
-    values = {category: 0 for category in PIPELINE_CATEGORIES}
-    for row in rows:
-        stage = row.get("opportunity_stage")
-        if stage in values:
-            values[stage] += 1
-    return [values[category] for category in PIPELINE_CATEGORIES]
+    """Each record once, at its furthest stage."""
+    counts = Counter({row["record"]: row["record_stage"] for row in rows}.values())
+    return [counts[category] for category in PIPELINE_CATEGORIES]
 
 
-def _bucket_status(status, buckets):
+def _bucket(status):
     text = norm_lower(status)
-    if text in ("completed", "registered", "qualified"):
-        buckets["Completed"] += 1
-    elif text == "in process":
-        buckets["In Process"] += 1
-    elif text == "pending approval":
-        buckets["Pending Approval"] += 1
-    elif text == "in hold":
-        buckets["In Hold"] += 1
-    elif text == "rejected":
-        buckets["Rejected"] += 1
-    elif text == "not started":
-        buckets["Not Started"] += 1
-    elif text == "not qualified":
-        buckets["Not Qualified"] += 1
-    else:
-        buckets["Blank"] += 1
+    if is_won(status):
+        return "Completed"
+    if text in ("in process", "under qualification"):
+        return "In Process"
+    if text == "on hold":
+        return "On Hold"
+    if text in STARTED_STATUSES:
+        return "Pending"
+    if text in ("rejected", "cancelled"):
+        return "Rejected"
+    return {"not started": "Not Started", "not qualified": "Not Qualified"}.get(text, "Blank")
 
 
-def _reg_vs_pq(rows):
-    registration = {category: 0 for category in REG_VS_PQ_CATEGORIES}
-    pq = {category: 0 for category in REG_VS_PQ_CATEGORIES}
-    for row in rows:
-        _bucket_status(row.get("registration_status"), registration)
-        _bucket_status(row.get("pq_status"), pq)
+def _reg_vs_pq(rows, registrations):
+    registration = Counter(_bucket(status) for status in registrations.values())
+    pq = Counter(_bucket(row["pq_result"]) for row in rows if row["pq_result"] is not None)
     return {
         "categories": list(REG_VS_PQ_CATEGORIES),
         "registration": [registration[category] for category in REG_VS_PQ_CATEGORIES],
@@ -269,54 +267,56 @@ def _trailing_months(end_month, count):
 def _owner_performance(rows, today):
     owners = {}
     for row in rows:
-        name = row.get("assigned_to")
-        if not name:
-            continue
         entry = owners.setdefault(
-            name,
-            {"name": name, "assigned": 0, "reg_completed": 0, "pq_completed": 0, "overdue": 0},
+            row["assigned_to"],
+            {"name": row["owner_name"] or _("Not assigned"), "assigned": 0, "rows": [], "overdue": 0},
         )
         entry["assigned"] += 1
-        if is_reg_completed(row):
-            entry["reg_completed"] += 1
-        if is_pq_completed(row):
-            entry["pq_completed"] += 1
-        target = row.get("target_date")
-        if target and target < today and not is_done(row):
+        entry["rows"].append(row)
+        if is_open(row) and row["target_date"] and row["target_date"] < today:
             entry["overdue"] += 1
 
-    ordered = sorted(owners.values(), key=lambda item: item["assigned"], reverse=True)[:10]
-    for entry in ordered:
-        assigned = entry["assigned"]
-        completed = entry["reg_completed"] + entry["pq_completed"]
-        entry["completion_pct"] = round(completed * 100.0 / (assigned * 2), 1) if assigned else 0
-    return ordered
+    # People first. The work without an owner is always shown, as the last bar.
+    ordered = sorted(owners.items(), key=lambda item: (not item[0], -item[1]["assigned"]))
+    people = [entry for owner, entry in ordered if owner][:10]
+    return [_with_results(entry) for entry in people + [entry for owner, entry in ordered if not owner]]
+
+
+def _with_results(entry):
+    rows = entry.pop("rows")
+    entry["reg_completed"] = sum(1 for status in _registrations(rows).values() if is_won(status))
+    entry["pq_completed"] = sum(1 for row in rows if is_won(row["pq_result"]))
+    won = sum(1 for row in rows if is_won(row["status"]) or is_won(row["reg_result"]))
+    entry["completion_pct"] = round(won * 100.0 / entry["assigned"], 1)
+    return entry
 
 
 def _data_completeness(rows):
-    total = len(rows)
-    if not total:
-        return {"total": 0, "total_missing": 0, "fields": []}
-
     fields = []
-    total_missing = 0
     for label, key, color in _COMPLETENESS_FIELDS:
-        missing = sum(1 for row in rows if not row.get(key))
-        total_missing += missing
+        # A registration has no category: it belongs to a package.
+        expected = [
+            row for row in rows if key != "client_category" or row["raw_stage"] != rules.REGISTRATION
+        ]
+        missing = sum(1 for row in expected if not row.get(key))
         fields.append(
             {
                 "field": label,
                 "missing": missing,
-                "percentage": round((total - missing) * 100.0 / total, 1),
+                "percentage": round((len(expected) - missing) * 100.0 / len(expected), 1) if expected else 0,
                 "color": color,
             }
         )
-    return {"total": total, "total_missing": total_missing, "fields": fields}
+    return {
+        "total": len(rows),
+        "total_missing": sum(field["missing"] for field in fields),
+        "fields": fields if rows else [],
+    }
 
 
-def _priority_actions(rows, today, thirty_days_ago):
+def _priority_actions(open_rows, today, thirty_days_ago):
     actions = []
-    for row in rows:
+    for row in open_rows:
         target = row.get("target_date")
         days_due = (target - today).days if target else None
         priority = row.get("priority")
@@ -327,7 +327,7 @@ def _priority_actions(rows, today, thirty_days_ago):
             (days_due is not None and days_due < 0)
             or (days_due is not None and 0 <= days_due <= 14)
             or priority == "High"
-            or (last_follow_up and last_follow_up < thirty_days_ago and next_action)
+            or (last_follow_up and last_follow_up < thirty_days_ago)
         )
         if not include:
             continue
@@ -343,20 +343,20 @@ def _priority_actions(rows, today, thirty_days_ago):
         else:
             action_status = "Upcoming"
 
-        registration_status = row.get("registration_status")
-        pq_status = row.get("pq_status")
         actions.append(
             {
+                "task_id": row["task_id"] or "",
+                "is_task": row["source"] == NEW,
                 "client": row.get("client") or "-",
                 "scope": row.get("scope") or "-",
-                "owner": row.get("assigned_to") or "-",
+                "owner": row["owner_name"] or "-",
                 # Never fabricate a priority that does not exist on the record.
                 "priority": priority or "",
-                "stage": row.get("opportunity_stage") or "",
-                "registration": "Completed" if is_reg_completed(row)
-                else (registration_status.title() if registration_status else "Blank"),
-                "pq": "Completed" if is_pq_completed(row)
-                else (pq_status.title() if pq_status else "Blank"),
+                "stage": row["raw_stage"] or "",
+                # The furthest stage of the client's work, not of this task.
+                "pipeline": row["record_stage"],
+                "registration": _shown_status(row["reg_result"]),
+                "pq": _shown_status(row["pq_result"]),
                 "last_followup": last_follow_up.strftime("%d %b %Y") if last_follow_up else "",
                 "next_action": next_action or "",
                 "target_date": target.strftime("%d %b %Y") if target else "-",
@@ -364,11 +364,17 @@ def _priority_actions(rows, today, thirty_days_ago):
                 "action_status": action_status,
             }
         )
-    return actions
+    return sorted(actions, key=lambda action: (action["days_to_due"] == "", action["days_to_due"]))
+
+
+def _shown_status(status):
+    if status is None:
+        return "N/A"
+    return "Completed" if is_won(status) else (status or "Blank")
 
 
 @frappe.whitelist(allow_guest=False)
-def get_report_data(report_name, filters=None):
+def get_report_data(report_name: str, filters: str | dict | None = None) -> dict:
     """Execute a Query Report and return its tabular result."""
     filters = normalize_filters(filters)
     from frappe.desk.query_report import run

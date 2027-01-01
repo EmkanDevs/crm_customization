@@ -1,0 +1,42 @@
+/* Frappe loads this file with the page. The shared look is in bd_dashboard_ui.js. */
+
+#page-alessa_management_bd .page-head,
+#page-alessa_management_bd .page-form { display: none !important; }
+#page-alessa_management_bd :is(.container, .layout-main, .layout-main-section-wrapper, .layout-main-section, .page-body) {
+	max-width: none; width: 100%; margin: 0; padding: 0; border: 0;
+}
+
+.amb-chart-box { display: flex; flex-direction: column; min-height: 330px; }
+.amb-box-body { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; padding: 14px 18px 18px; }
+.amb-box-body.is-top { align-items: flex-start; }
+.amb-canvas-body { min-height: 260px; }
+/* Chart.js needs a sized canvas, or nothing paints. */
+.amb-canvas-body canvas { width: 100% !important; height: 260px !important; }
+.amb-chart-error { padding: 20px; color: var(--cc-muted); text-align: center; }
+
+.amb-attention { gap: 32px; }
+.amb-donut-wrapper { position: relative; flex: 0 0 200px; height: 200px; }
+.amb-donut-wrapper canvas { width: 200px !important; height: 200px !important; }
+.amb-donut-center {
+	position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;
+}
+.amb-donut-number { font-size: 28px; line-height: 32px; font-weight: 700; color: var(--cc-ink); }
+.amb-donut-label { font-size: 12px; color: var(--cc-muted); }
+.amb-attention-legend { flex: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.amb-legend-item { display: flex; align-items: center; gap: 10px; }
+.amb-legend-item i { flex: 0 0 10px; height: 10px; border-radius: 3px; }
+.amb-legend-item span { flex: 1; }
+.amb-legend-item b { color: var(--cc-ink); font-variant-numeric: tabular-nums; }
+
+.amb-stack { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.amb-owners .bdu-bar { grid-template-columns: 150px minmax(0, 1fr) 36px 84px; }
+.amb-comp { display: grid; grid-template-columns: 150px minmax(0, 1fr) 46px 84px; align-items: center; gap: 12px; }
+.amb-comp small { font-size: 12px; color: var(--cc-muted); text-align: right; }
+
+@media (max-width: 640px) {
+	.amb-attention { flex-direction: column; }
+	.amb-attention-legend { width: 100%; }
+	.amb-owners .bdu-bar { grid-template-columns: 96px minmax(0, 1fr) 28px 76px; }
+	.amb-comp { grid-template-columns: 96px minmax(0, 1fr) 42px; }
+	.amb-comp small { display: none; }
+}

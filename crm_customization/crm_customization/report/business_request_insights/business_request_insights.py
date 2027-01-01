@@ -1,5 +1,7 @@
 import frappe
-from frappe.utils import getdate
+
+from crm_customization.crm_customization.page.alessa_management_bd.alessa_bd_common import MONTH_NAMES
+
 
 def execute(filters=None):
     columns = get_columns()
@@ -28,8 +30,27 @@ def get_conditions(filters):
     if filters.get("from_date") and filters.get("to_date"):
         conditions.append("br.creation BETWEEN %(from_date)s AND %(to_date)s")
 
-    if filters.get("planned_from") and filters.get("planned_to"):
-        conditions.append("br.planned_date BETWEEN %(planned_from)s AND %(planned_to)s")
+    # Either date can be used alone.
+    if filters.get("planned_from"):
+        conditions.append("br.planned_date >= %(planned_from)s")
+    if filters.get("planned_to"):
+        conditions.append("br.planned_date <= %(planned_to)s")
+    if filters.get("request_from"):
+        conditions.append("br.request_date >= %(request_from)s")
+    if filters.get("request_to"):
+        conditions.append("br.request_date <= %(request_to)s")
+
+    if filters.get("activity_month") in MONTH_NAMES:
+        filters["month_no"] = MONTH_NAMES.index(filters["activity_month"]) + 1
+        conditions.append("MONTH(br.request_date) = %(month_no)s")
+
+    if filters.get("request_category"):
+        conditions.append("br.request_category = %(request_category)s")
+
+    if filters.get("priority"):
+        # Priority was added on the site itself. Without it no request has a priority.
+        has_priority = frappe.get_meta("Business Request").has_field("custom__priority")
+        conditions.append("br.custom__priority = %(priority)s" if has_priority else "1 = 0")
 
     if filters.get("status"):
         conditions.append("br.status = %(status)s")
@@ -44,6 +65,7 @@ def get_conditions(filters):
 
 
 def get_data(filters):
+    filters = dict(filters or {})
     conditions = get_conditions(filters)
 
     query = f"""

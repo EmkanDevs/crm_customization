@@ -8,26 +8,28 @@ Business Development Management Dashboard always agree on:
   * Business Request     (explicit link only)
   * priority             (row value or explicit-link value)
 
-It shows the old Task Registered rows and the new BD stage Tasks together. The
-dashboard shows the old rows only, so new rows are added here and not in the
-shared dataset.
+It shows the old Task Registered rows and the new BD stage Tasks together, from
+the same list as the dashboard.
 """
+
+from collections import Counter
 
 import frappe
 from frappe import _
+from frappe.utils import getdate
 
-from crm_customization.crm_customization.page.alessa_management_bd.alessa_bd_common import (
-    apply_filters,
-    build_canonical_rows,
-    is_all,
-)
-from crm_customization.crm_customization.bd.report_rows import (
-    can_read_stages,
-    get_stage_rows,
-    stage_key,
-)
+from crm_customization.crm_customization.bd import stage_rules as rules
+from crm_customization.crm_customization.bd.combined_rows import NEW, get_combined_rows
+from crm_customization.crm_customization.bd.report_rows import can_read_stages
+from crm_customization.crm_customization.page.alessa_management_bd.alessa_bd_common import is_all
 
 _CAT_GROUP_1 = ("GBS", "9COM", "9CAT")
+
+# Shown as they are, for old and new tasks.
+_TASK_DETAILS = (
+    "task_id", "gbs", "owner_name", "request_raised_date", "date_received",
+    "expected_completion_date", "submission_date", "completed_on", "expires_on",
+)
 
 
 def execute(filters=None):
@@ -81,6 +83,7 @@ def get_periods(period_type, year):
 def get_columns(periods):
     columns = [
         {"label": _("Source"), "fieldname": "source", "fieldtype": "Data", "width": 80},
+        {"label": _("Task ID"), "fieldname": "task_id", "fieldtype": "Data", "width": 150},
         {"label": _("Company"), "fieldname": "company", "fieldtype": "Link", "options": "Subsidairy Company", "width": 160},
         {"label": _("Business Request"), "fieldname": "business_request", "fieldtype": "Link", "options": "Business Request", "width": 150},
         {"label": _("Request Date"), "fieldname": "request_date", "fieldtype": "Date", "width": 120},
@@ -94,50 +97,61 @@ def get_columns(periods):
         {"label": _("GBS / 9COM / 9CAT"), "fieldname": "cat_group_1", "fieldtype": "Check", "width": 160},
         {"label": _("CPA / Others"), "fieldname": "cat_group_2", "fieldtype": "Check", "width": 140},
         {"label": _("Status"), "fieldname": "status", "fieldtype": "Data", "width": 150},
-        {"label": _("Stage"), "fieldname": "stage", "fieldtype": "Data", "width": 140},
+        {"label": _("Pipeline Stage"), "fieldname": "stage", "fieldtype": "Data", "width": 140},
         {"label": _("BD Stage"), "fieldname": "bd_stage", "fieldtype": "Data", "width": 140},
+        {"label": _("GBS"), "fieldname": "gbs", "fieldtype": "Data", "width": 140},
+        {"label": _("Owner"), "fieldname": "owner_name", "fieldtype": "Data", "width": 150},
+        {"label": _("Request Raised Date"), "fieldname": "request_raised_date", "fieldtype": "Date", "width": 150},
+        {"label": _("Date Received"), "fieldname": "date_received", "fieldtype": "Date", "width": 120},
+        {"label": _("Expected Completion Date"), "fieldname": "expected_completion_date", "fieldtype": "Date", "width": 180},
+        {"label": _("Submission Date"), "fieldname": "submission_date", "fieldtype": "Date", "width": 130},
         {"label": _("Completed On"), "fieldname": "completed_on", "fieldtype": "Date", "width": 120},
+        {"label": _("Expires On"), "fieldname": "expires_on", "fieldtype": "Date", "width": 120},
     ]
     for key, label, _value in periods:
         columns.append({"label": label, "fieldname": key, "fieldtype": "Check", "width": 100})
+    if periods:
+        columns.append({"label": _("Counted In"), "fieldname": "counted_in", "fieldtype": "Data", "width": 120})
     return columns
 
 
 def get_rows(filters):
-    """New rows first, then the old rows that have no new row for the same work."""
-    new_rows = get_stage_rows(filters.get("subsidiary_company"), filters.get("customer")) if can_read_stages() else []
-    old_rows = _without_replaced(build_canonical_rows(filters), new_rows)
-
-    category = filters.get("client_category")
-    new_rows = [row for row in apply_filters(new_rows, filters) if not category or row["client_category"] == category]
     return [
         row
-        for row in new_rows + old_rows
+        for row in get_combined_rows(filters)
         if (not filters.bd_stage or row["raw_stage"] == filters.bd_stage)
         and (not filters.status or row["status"] == filters.status)
     ]
 
 
-def _without_replaced(old_rows, new_rows):
-    """Drop old rows entered again as new BD Tasks, so nothing is counted twice."""
-    replaced = {stage_key(r["subsidiary_company"], r["client"], r["raw_stage"], r["gbs"]) for r in new_rows}
-    # Access is already checked: the names come from the permitted rows.
-    names = {"name": ("in", [row["source_name"] for row in old_rows] or [""])}
-    packages = dict(frappe.get_all("Subsidairy Company Task Register", names, ["name", "gbs"], as_list=True))
+def _in_year(row, year):
+    """Work closed in this year, and work that was already there and has no closing date."""
+    if row["source"] == NEW and row["status"] in rules.CLOSED:
+        # Completed On is empty on unsuccessful work.
+        closed = row["completed_on"] or row["submission_date"] or row["date_received"]
+        return not closed or getdate(closed).year == year
+    started = row.get("date_received") or row.get("request_raised_date") or row.get("request_date")
+    return not started or getdate(started).year <= year
 
-    kept = []
-    for row in old_rows:
-        key = stage_key(row["subsidiary_company"], row["client"], row["raw_stage"], packages.get(row["source_name"]))
-        if key and key in replaced:
-            continue
-        kept.append({**row, "source": "Old", "status": row["pq_status"]})
-    return kept
+
+def _counted_in(row, period_date):
+    """Explains the period columns: the month of the tick, or why there is none."""
+    if period_date:
+        return period_date.strftime("%b %Y")
+    if row["status"] in rules.OPEN:
+        return _("Still open")
+    if row["status"] in rules.NEGATIVE:
+        return _("Not successful")
+    return _("No date")
 
 
 def get_data(filters, periods, period_type, year):
     data = []
 
     for row in get_rows(filters):
+        # The dashboard tab asks for all years, as its cards count all of them.
+        if not filters.all_years and not _in_year(row, year):
+            continue
         category = row.get("counted_category", row.get("client_category")) or ""
         is_cat_1 = 1 if category in _CAT_GROUP_1 else 0
         registration_flag = row.get("registration_flag") or ""
@@ -145,6 +159,7 @@ def get_data(filters, periods, period_type, year):
 
         report_row = {
             "source": _(row["source"]),
+            "is_task": row["source"] == NEW,
             "company": row.get("subsidiary_company"),
             "business_request": row.get("business_request"),
             "request_date": row.get("request_date"),
@@ -160,11 +175,12 @@ def get_data(filters, periods, period_type, year):
             "status": row.get("status"),
             "stage": row.get("opportunity_stage"),
             "bd_stage": row.get("raw_stage"),
-            "completed_on": row.get("completed_on"),
+            **{field: row.get(field) for field in _TASK_DETAILS},
         }
 
-        # New work counts in the month it was completed. Old rows have no such date.
-        period_date = row["completed_on"] if row["source"] == "New" else row.get("request_date")
+        # Work counts in the month it was completed. Old rows have no such date.
+        period_date = row.get("completed_on")
+        report_row["counted_in"] = _counted_in(row, period_date)
         if period_date:
             for key, _label, value in periods:
                 if period_type == "Monthly":
@@ -187,23 +203,16 @@ def get_report_summary(data):
     if not data:
         return []
 
-    counts = {"reg": 0, "pq": 0, "pq_proj": 0, "cat_1": 0, "cat_2": 0}
-    for row in data:
-        if row.get("reg"):
-            counts["reg"] += 1
-        if row.get("pq"):
-            counts["pq"] += 1
-        if row.get("pq_project"):
-            counts["pq_proj"] += 1
-        if row.get("cat_group_1"):
-            counts["cat_1"] += 1
-        if row.get("cat_group_2"):
-            counts["cat_2"] += 1
+    # By BD Stage, so the stage cards add up to Total Tasks. The Yes flags of old rows can overlap.
+    stages = Counter(row["bd_stage"] if row["bd_stage"] in rules.STAGES else None for row in data)
 
     return [
-        {"value": counts["reg"], "label": _("Total Registrations"), "indicator": "Blue"},
-        {"value": counts["pq"], "label": _("Total PQ"), "indicator": "Orange"},
-        {"value": counts["pq_proj"], "label": _("Total PQ Projects"), "indicator": "Green"},
-        {"value": counts["cat_1"], "label": _("GBS/9COM/9CAT"), "indicator": "Cyan"},
-        {"value": counts["cat_2"], "label": _("CPA/Others"), "indicator": "Purple"},
+        {"value": len(data), "label": _("Total Tasks"), "indicator": "Blue"},
+        {"value": stages[rules.REGISTRATION], "label": _("Registrations"), "indicator": "Blue"},
+        {"value": stages[rules.PREQUALIFICATION], "label": _("Prequalifications"), "indicator": "Orange"},
+        {"value": stages[rules.PQ_PROJECT], "label": _("PQ Projects"), "indicator": "Purple"},
+        {"value": stages[rules.RFQ_INVITATION], "label": _("RFQ Invitations"), "indicator": "Green"},
+        {"value": stages[None], "label": _("No Stage"), "indicator": "Yellow"},
+        {"value": sum(row["cat_group_1"] for row in data), "label": _("GBS/9COM/9CAT"), "indicator": "Cyan"},
+        {"value": sum(row["cat_group_2"] for row in data), "label": _("CPA/Others"), "indicator": "Purple"},
     ]

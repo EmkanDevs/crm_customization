@@ -1,7 +1,8 @@
 """Shared canonical data helpers for the Business Development Management Dashboard.
 
-This module is the single source of truth for the dashboard page and the
-"Registration and Qualification" report.  It is responsible for:
+This module reads the old Task Registered rows. `bd/combined_rows.py` adds the
+new BD Tasks, for the dashboard page and the "Registration and Qualification"
+report.  This module is responsible for:
 
 * normalizing raw Task Register child values (blank stays blank),
 * enriching a row from an explicitly linked Business Request only,
@@ -16,6 +17,8 @@ from datetime import datetime, date
 
 import frappe
 from frappe import _
+
+from crm_customization.crm_customization.bd import stage_rules as rules
 
 # Tokens that mean "no filter applied".
 _ALL_TOKENS = {
@@ -48,12 +51,17 @@ ACTIVITY_DATE_FIELDS = (
     "registration_date",
 )
 
-# Opportunity stages derived exclusively from statuses/flags.
-PIPELINE_CATEGORIES = ["Qualified", "Registered", "RFQ", "Registration", "PQ", "Not Started"]
+# Opportunity stages derived exclusively from statuses/flags, in the order of the work.
+PIPELINE_CATEGORIES = ["Not Started", "Registration", "Registered", "PQ", "Qualified", "RFQ"]
+
+# Open work that someone has started, in lower case. "Pending" is an old status.
+STARTED_STATUSES = {status.lower() for status in rules.OPEN if status != "Not Started"} | {
+    "pending", "pending resubmission",
+}
 
 # Status buckets shared by the Registration vs PQ chart.
 REG_VS_PQ_CATEGORIES = [
-    "Completed", "In Process", "Pending Approval", "In Hold",
+    "Completed", "In Process", "Pending", "On Hold",
     "Rejected", "Not Started", "Not Qualified", "Blank",
 ]
 
@@ -150,7 +158,7 @@ def _milestone_dates(raw):
 
 _BR_LINK_FIELDS = (
     "business_request", "bd_request", "br_name",
-    "reference", "business_request_no", "br_link",
+    "reference", "business_request_no", "br_link", "bd_task_reference",
 )
 
 # Task Register columns that to_canonical_row reads. Anything not in the
@@ -199,7 +207,6 @@ def to_canonical_row(raw, br_by_name=None):
             getattr(raw, "assigned_to", None)
             or getattr(raw, "member_full_name", None)
             or getattr(raw, "member", None)
-            or getattr(raw, "owner", None)
         ),
         "last_follow_up": parse_date(
             getattr(raw, "last_follow_up", None)
@@ -243,12 +250,12 @@ def derive_opportunity_stage(row):
     pq = norm_lower(row.get("pq_status"))
     if pq in ("completed", "qualified"):
         return "Qualified"
-    if pq in ("in process", "pending approval", "pending resubmission"):
+    if pq in STARTED_STATUSES:
         return "PQ"
     reg = norm_lower(row.get("registration_status"))
-    if reg in ("completed", "registered"):
+    if reg in ("completed", "qualified", "registered"):
         return "Registered"
-    if reg in ("in process", "pending approval", "pending", "pending resubmission"):
+    if reg in STARTED_STATUSES:
         return "Registration"
     return "Not Started"
 
@@ -296,10 +303,15 @@ _BR_FIELDS = [
 ]
 
 
+def _existing_fields(doctype, fields):
+    """Only the columns this site has: `priority` was never added to some of them."""
+    columns = set(frappe.get_meta(doctype).get_valid_columns())
+    return [field for field in dict.fromkeys(fields) if field in columns]
+
+
 def _task_fields():
     """Only the Task Register columns the dashboard reads, not every column."""
-    columns = set(frappe.get_meta("Subsidairy Company Task Register").get_valid_columns())
-    return [field for field in dict.fromkeys(_TASK_FIELDS) if field in columns]
+    return _existing_fields("Subsidairy Company Task Register", _TASK_FIELDS)
 
 
 def _fetch_business_request_index(filters, tasks):
@@ -323,7 +335,7 @@ def _fetch_business_request_index(filters, tasks):
 
     index = {}
     for br in frappe.get_list(
-        "Business Request", fields=_BR_FIELDS, filters=br_filters, limit_page_length=0
+        "Business Request", fields=_existing_fields("Business Request", _BR_FIELDS), filters=br_filters, limit_page_length=0
     ):
         key = norm_lower(getattr(br, "name", None))
         if key:
@@ -371,6 +383,9 @@ def build_canonical_rows(filters):
 def _match_status(value, filter_value):
     if is_all(filter_value):
         return True
+    if value is None:
+        # The row says nothing about this status, so it is not even blank.
+        return False
     if norm_lower(filter_value) == "blank":
         return is_blank(value)
     return norm_lower(value) == norm_lower(filter_value)

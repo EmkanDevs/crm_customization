@@ -47,6 +47,8 @@ crm_customization.BDCCRegistrationAndQualification = class {
 					</div>
 				</div>
 
+				<div class="rq-message" id="rq-message" style="display:none;"></div>
+
 				<!-- Report Summary -->
 				<div class="rq-summary" id="rq-summary-wrap"></div>
 
@@ -70,7 +72,7 @@ crm_customization.BDCCRegistrationAndQualification = class {
 		this._pagination = new crm_customization.BDCCReportPagination(this.$panel, 'rq');
 		this.mount_controls();
 		this.wire_buttons();
-		this.run_report();
+		this.set_default_period().then(() => this.run_report());
 	}
 
 	add_styles() {
@@ -108,6 +110,12 @@ crm_customization.BDCCRegistrationAndQualification = class {
 				font-size: 10px; font-weight: 700; color: #64748b;
 				text-transform: uppercase; margin-top: 6px; display: block; letter-spacing: 0.4px;
 			}
+
+			.rq-message {
+				margin-top: 16px; padding: 10px 14px; border-radius: 8px; font-size: 12.5px;
+				background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+			}
+			[data-theme="dark"] .rq-message { background: #3b2f12; border-color: #78591c; color: #fcd34d; }
 
 			.rq-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
 			.rq-table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1400px; font-size: 12.5px; }
@@ -233,16 +241,26 @@ crm_customization.BDCCRegistrationAndQualification = class {
 		return filters;
 	}
 
+	// Without a period the report is empty.
+	set_default_period() {
+		return Promise.all([
+			this._ctrl_period_type.set_value('Yearly'),
+			this._ctrl_year.set_value(String(new Date().getFullYear())),
+		]);
+	}
+
 	reset_filters() {
-		['period_type', 'year', 'status', 'stage'].forEach(key => {
+		['status', 'stage'].forEach(key => {
 			const ctrl = this['_ctrl_' + key];
 			if (ctrl) { try { ctrl.set_value(''); } catch (e) {} }
 		});
 		if (this._ctrl_subsidiary_filter) this._ctrl_subsidiary_filter.set_value('');
 		if (this._ctrl_vendor) this._ctrl_vendor.set_value('');
 		if (this._ctrl_vendor_no) this._ctrl_vendor_no.set_value('');
-		if (this._report_timer) clearTimeout(this._report_timer);
-		this.run_report();
+		this.set_default_period().then(() => {
+			if (this._report_timer) clearTimeout(this._report_timer);
+			this.run_report();
+		});
 	}
 
 	_schedule_report() {
@@ -304,6 +322,7 @@ crm_customization.BDCCRegistrationAndQualification = class {
 			.filter(col => (col.fieldtype || '').toLowerCase() === 'check')
 			.map(col => col.fieldname || col.name);
 
+		$('#rq-message').text(res.message || '').toggle(!!res.message);
 		this.render_summary(summary);
 		this.render_table(columns, data);
 	}
@@ -364,6 +383,10 @@ crm_customization.BDCCRegistrationAndQualification = class {
 					if (fieldname === 'business_request' && value) {
 						return '<td><a class="rq-link" href="' + esc(value) + '" data-name="' + esc(value) + '">' + esc(value) + '</a></td>';
 					}
+					if (fieldname === 'task_id' && value && row.is_task) {
+						return '<td><a href="/app/task/' + encodeURIComponent(value) + '">' + esc(value) + '</a></td>';
+					}
+					if (col.fieldtype === 'Date' && value) value = frappe.datetime.str_to_user(value);
 					return '<td>' + esc(value) + '</td>';
 				}).join('');
 

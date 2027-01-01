@@ -155,14 +155,15 @@ frappe.query_reports["Registration and Qualification"] = {
             label: __("Period Type"),
             fieldtype: "Select",
             options: "\nMonthly\nQuarterly\nYearly",
-            default: ""
+            // Without a period the report is empty.
+            default: "Yearly"
         },
         {
             fieldname: "year",
             label: __("Year"),
             fieldtype: "Select",
             options: get_years(),
-            default: ""
+            default: String(new Date().getFullYear())
         },
         {
             fieldname: "subsidiary_company",
@@ -218,6 +219,12 @@ frappe.query_reports["Registration and Qualification"] = {
         `);
     },
 
+    formatter: function(value, row, column, data, default_formatter) {
+        const shown = default_formatter(value, row, column, data);
+        // Only a new task is a Task record. An old one is a row of the Subsidiary Company.
+        if (column.fieldname !== "task_id" || !data || !data.is_task) return shown;
+        return `<a href="/app/task/${encodeURIComponent(data.task_id)}">${shown}</a>`;
+    },
     after_datatable_render: function(datatable_obj) {
         highlight_checked_rows(datatable_obj);
     }

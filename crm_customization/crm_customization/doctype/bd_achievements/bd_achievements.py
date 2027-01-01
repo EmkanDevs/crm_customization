@@ -2,8 +2,16 @@
 # For license information, please see license.txt
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 from frappe.utils import getdate
+
+from crm_customization.crm_customization.bd.achievement_rows import (
+    get_task_achievements,
+    same_work_key,
+    section_of,
+)
+from crm_customization.crm_customization.bd.report_rows import can_read_stages
 
 
 MONTH_NAMES = {
@@ -15,6 +23,27 @@ MONTH_NAMES = {
 
 
 class BDAchievements(Document):
+    def validate(self):
+        self.warn_if_task_exists()
+
+    def warn_if_task_exists(self):
+        """Only a warning: the same stage can succeed twice in one month."""
+        fields = ("company", "client", "sections", "date")
+        if not any(self.has_value_changed(field) for field in fields) or not can_read_stages():
+            return
+        key = same_work_key(frappe._dict({**{f: self.get(f) for f in fields}, "sections": section_of(self.sections)}))
+        if not key:
+            return
+        tasks = [row.name for row in get_task_achievements(self.company, self.client) if same_work_key(row) == key]
+        if tasks:
+            frappe.msgprint(
+                _("This work may already be counted from {0}. The dashboard counts one Task and one record as the same work.").format(
+                    ", ".join(tasks)
+                ),
+                title=_("Possible Duplicate"),
+                indicator="orange",
+            )
+
     def before_save(self):
         """Set month and month_no before saving if date is available"""
         if self.date:

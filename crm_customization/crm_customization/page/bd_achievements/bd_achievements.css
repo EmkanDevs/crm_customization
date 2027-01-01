@@ -1,0 +1,32 @@
+/* Frappe loads this file with the page. The shared look is in bd_dashboard_ui.js. */
+
+#page-bd_achievements .page-head,
+#page-bd_achievements .page-form { display: none !important; }
+#page-bd_achievements :is(.container, .layout-main, .layout-main-section-wrapper, .layout-main-section, .page-body) {
+	max-width: none; width: 100%; margin: 0; padding: 0; border: 0;
+}
+
+.bda-kpis { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.bda-kpis .is-selected { border-color: var(--tone); background: var(--cc-brand-soft); }
+.bdu-strip.bda-names .bdu-kpi-value { overflow: hidden; font-size: 17px; white-space: nowrap; text-overflow: ellipsis; }
+
+.bda-box { display: flex; flex-direction: column; min-height: 300px; }
+.bda-box.is-wide { grid-column: 1 / -1; }
+.bda-view { flex: 1; padding: 14px 18px 18px; }
+.bda-canvas { position: relative; height: 250px; flex: none; }
+.bda-mix { display: flex; align-items: center; gap: 32px; }
+.bda-donut { position: relative; flex: 0 0 200px; height: 200px; }
+.bda-donut-center {
+	position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+	color: var(--cc-muted); pointer-events: none;
+}
+.bda-donut-center b { font-size: 28px; line-height: 32px; color: var(--cc-ink); }
+.bda-mix-legend { flex: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bda-mix-legend div { display: flex; align-items: center; gap: 10px; }
+.bda-mix-legend i { flex: 0 0 10px; height: 10px; border-radius: 3px; }
+.bda-mix-legend span { flex: 1; }
+.bda-mix-legend b { color: var(--cc-ink); font-variant-numeric: tabular-nums; }
+.bda-loading { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }
+
+@media (min-width: 1300px) { .bda-box .bdu-bar { grid-template-columns: 230px minmax(0, 1fr) 36px; } }
+@media (max-width: 640px) { .bda-mix { flex-direction: column; } .bda-mix-legend { width: 100%; } }

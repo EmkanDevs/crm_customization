@@ -1,182 +1,180 @@
 # Copyright (c) 2026, Finbyz and contributors
 # For license information, please see license.txt
 
-"""Server methods for the BD Task Center page.
+"""Server methods for the BD Task Center page. The page only shows tasks.
 
-A BD Task is one row of the `task_registered` table on Subsidairy Company
-(child DocType "Subsidairy Company Task Register"). Rows are identified by
-their Serial Number (BD-Task-00001), because the row `name` changes when the
-BD Control Center re-creates rows (for example after an Excel upload).
+It lists the same work as the Registration and Qualification report: the new BD
+stage Tasks, and the old rows of Subsidairy Company that no new Task replaced.
+A new task is opened with `bd.task_api.get_task_page`. An old one is found by its
+Serial Number (BD-Task-00001), because the row `name` can change.
 """
 
 import json
 
 import frappe
 from frappe import _
-from frappe.utils import getdate, nowdate
+from frappe.utils import getdate
+
+from crm_customization.crm_customization.bd import stage_rules as rules
+from crm_customization.crm_customization.bd.combined_rows import NEW, get_combined_rows, is_open, is_won
+from crm_customization.crm_customization.bd.report_rows import can_read_stages
+from crm_customization.crm_customization.bd.stage_queries import names_of, stage_numbers
+from crm_customization.crm_customization.bd.task_api import SUB_TASK_CLOSED, sub_task_status
 
 PARENT_DOCTYPE = "Subsidairy Company"
 CHILD_DOCTYPE = "Subsidairy Company Task Register"
-PARENTFIELD = "task_registered"
+SUB = "Sub"
 
-# Keep in step with BD_TASK_STAGE_PROGRESS in bd_cc_sections/bd_task_fields.js.
-STAGE_PROGRESS = {
-	"Registration": 25,
-	"Prequalification": 50,
-	"PQ Project": 75,
-	"RFQ Invitation": 100,
-}
 
-# Statuses that end a task, so it can no longer be overdue.
-CLOSED_STATUSES = ("Completed", "Qualified", "Not Qualified", "Rejected", "Cancelled")
+@frappe.whitelist(methods=["GET", "POST"])
+def get_bd_tasks() -> dict:
+	"""Every BD task the user may see, as one flat list. The page groups, filters and counts it.
 
-# Fields the page may change. Everything else on the row is left alone.
-EDITABLE_FIELDS = (
-	"client", "bd_task", "category", "vendor_no", "status", "reason", "expires_on",
-	"stage", "service_in_sap", "gbs", "p_q", "pq_project", "project_name",
-	"registration_status", "reg", "bd_task_reference", "request_raised_date",
-	"date_received", "assigned_to", "expected_completion_date", "submission_date",
-	"follow_ups",
-)
+	Sub-tasks are in the list with `kind` Sub. They are given-out work, so the
+	page never adds them to the totals.
+	"""
+	subsidiaries = {row.name: row for row in _permitted_subsidiaries()}
+	rows = [
+		row for row in get_combined_rows({}) if row["source"] == NEW or row["subsidiary_company"] in subsidiaries
+	]
+	numbers = stage_numbers([row["gbs_id"] for row in rows if row["source"] == NEW])
+	tasks = [_stage_item(row, numbers.get(row["task_id"])) for row in rows]
+	tasks += _sub_task_items({row["task_id"]: row for row in rows if row["source"] == NEW})
 
-LIST_FIELDS = (
-	"name", "parent", "idx", "serial_number", "client", "bd_task", "status", "stage",
-	"assigned_to", "expected_completion_date", "request_raised_date", "category",
-	"bd_task_reference", "project_name",
-)
+	clients = names_of("Customer", "customer_name", [task["client"] for task in tasks])
+	for task in tasks:
+		company = subsidiaries.get(task["subsidiary"])
+		task["subsidiary_name"] = company.subsidairy_company if company else task["subsidiary"]
+		task["client_name"] = clients.get(task["client"]) or task["client"] or ""
+	return {
+		"tasks": tasks,
+		"message": ""
+		if can_read_stages()
+		else _("New BD Tasks are not shown, because you do not have access to them."),
+	}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def get_bd_task(serial_number: str) -> dict:
+	"""One old task with all its values."""
+	doc, row = _find_row(serial_number)
+	users = names_of("User", "full_name", [row.assigned_to])
+	return {
+		**row.as_dict(),
+		"follow_ups": _follow_ups(row.follow_ups),
+		"subsidiary_company": doc.name,
+		"subsidiary_name": doc.get("subsidairy_company") or doc.name,
+		"client_name": names_of("Customer", "customer_name", [row.client]).get(row.client) or row.client or "",
+		"owner_name": users.get(row.assigned_to) or row.assigned_to or "",
+		"overdue": _is_late(is_open({"status": row.status}), row.expected_completion_date),
+		# Old tasks are read only. SubsidairyCompany.check_tasks_not_changed blocks the save.
+		"can_write": False,
+	}
 
 
 def _permitted_subsidiaries():
-	"""Subsidiary Companies the user can read, with their display fields."""
-	return frappe.get_list(
-		PARENT_DOCTYPE,
-		fields=["name", "subsidairy_company", "company_abb"],
-		order_by="subsidairy_company asc",
+	return frappe.get_list(PARENT_DOCTYPE, fields=["name", "subsidairy_company"], limit_page_length=0)
+
+
+def _stage_item(row, number):
+	open_work = is_open(row)
+	return {
+		"id": row["task_id"],
+		"kind": row["source"],
+		"title": row["scope"] or row["raw_stage"] or _("Untitled task"),
+		"number": number,
+		"subsidiary": row["subsidiary_company"],
+		"client": row["client"],
+		"gbs": row["gbs"] or "",
+		"stage": row["raw_stage"] or "",
+		"status": row["status"] or "",
+		"outcome": _outcome(open_work, row["status"]),
+		"owner": row["owner"] or "",
+		"owner_name": row["owner_name"] or "",
+		"requested_on": row["request_raised_date"] or row["date_received"],
+		"due_on": row["target_date"],
+		"overdue": _is_late(open_work, row["target_date"]),
+	}
+
+
+def _sub_task_items(stages):
+	"""A helper sees a sub-task also when the stage belongs to someone else."""
+	if not can_read_stages():
+		return []
+	rows = frappe.get_list(
+		"Task",
+		filters={"type": rules.BD_TASK_TYPE, "parent_task": ("is", "set")},
+		fields=[
+			"name", "subject", "status", "parent_task", "bd_assignee", "exp_start_date", "exp_end_date",
+			"bd_registration", "bd_gbs",
+		],
+		order_by="creation asc",
 		limit_page_length=0,
 	)
-
-
-def _decorate(row, today):
-	row["progress"] = STAGE_PROGRESS.get(row.get("stage"), 0)
-	due = row.get("expected_completion_date")
-	row["overdue"] = bool(due and getdate(due) < today and row.get("status") not in CLOSED_STATUSES)
-	return row
-
-
-@frappe.whitelist()
-def get_bd_tasks(assigned_to=None, from_date=None, to_date=None, due_by=None):
-	"""All BD Tasks the user can see, flat, with subsidiary and client names.
-
-	The page groups them into Subsidiary -> Client -> BD Task and counts them,
-	so one call is enough for the tree and the summary cards.
-	"""
-	subsidiaries = _permitted_subsidiaries()
-	if not subsidiaries:
-		return {"subsidiaries": [], "tasks": []}
-
-	filters = [
-		["parenttype", "=", PARENT_DOCTYPE],
-		["parentfield", "=", PARENTFIELD],
-		["parent", "in", [s.name for s in subsidiaries]],
-	]
-	if assigned_to:
-		filters.append(["assigned_to", "=", assigned_to])
-	# Frappe compares a blank date as a very old date, so "<=" would match
-	# tasks with no date at all. Require the date whenever it is filtered on.
-	if from_date or to_date:
-		filters.append(["request_raised_date", "is", "set"])
-	if from_date:
-		filters.append(["request_raised_date", ">=", from_date])
-	if to_date:
-		filters.append(["request_raised_date", "<=", to_date])
-	if due_by:
-		filters.append(["expected_completion_date", "is", "set"])
-		filters.append(["expected_completion_date", "<=", due_by])
-
-	# Access is already checked through the parent list above.
-	tasks = frappe.get_all(
-		CHILD_DOCTYPE,
-		filters=filters,
-		fields=list(LIST_FIELDS),
-		order_by="parent asc, idx asc",
-		limit_page_length=0,
-	)
-
-	clients = {t.client for t in tasks if t.client}
-	customer_names = {}
-	if clients:
-		customer_names = dict(
-			frappe.get_all(
-				"Customer",
-				filters={"name": ("in", list(clients))},
-				fields=["name", "customer_name"],
-				as_list=True,
-			)
+	users = names_of("User", "full_name", [row.bd_assignee for row in rows])
+	packages = names_of("BD GBS", "gbs", [row.bd_gbs for row in rows])
+	registrations = {
+		row.name: row
+		for row in frappe.get_list(
+			"BD Registration",
+			{"name": ("in", list({row.bd_registration for row in rows}) or [""])},
+			["name", "subsidiary_company", "client"],
+			limit_page_length=0,
 		)
+	}
+	items = []
+	for row in rows:
+		registration = registrations.get(row.bd_registration)
+		if not registration:
+			continue
+		open_work = row.status not in SUB_TASK_CLOSED
+		items.append(
+			{
+				"id": row.name,
+				"kind": SUB,
+				"parent": row.parent_task if row.parent_task in stages else "",
+				"title": row.subject,
+				"subsidiary": registration.subsidiary_company,
+				"client": registration.client,
+				"gbs": packages.get(row.bd_gbs) or "",
+				"stage": "",
+				"status": sub_task_status(row.status),
+				"outcome": "open" if open_work else "closed",
+				"owner": row.bd_assignee or "",
+				"owner_name": users.get(row.bd_assignee) or row.bd_assignee or "",
+				"requested_on": row.exp_start_date,
+				"due_on": row.exp_end_date,
+				"overdue": _is_late(open_work, row.exp_end_date),
+			}
+		)
+	return items
 
-	today = getdate(nowdate())
-	for t in tasks:
-		t["client_name"] = customer_names.get(t.client) or t.client or ""
-		_decorate(t, today)
 
-	return {"subsidiaries": subsidiaries, "tasks": tasks}
+def _outcome(open_work, status):
+	if open_work:
+		return "open"
+	return "won" if is_won(status) else "lost"
+
+
+def _is_late(open_work, due):
+	return bool(open_work and due and getdate(due) < getdate())
+
+
+def _follow_ups(value):
+	"""Old follow-ups are a JSON list. A broken one must not stop the page."""
+	try:
+		entries = json.loads(value or "[]") or []
+	except ValueError:
+		return []
+	return [entry for entry in entries if isinstance(entry, dict)]
 
 
 def _find_row(serial_number):
 	"""Return (parent_doc, row) for a Serial Number, checking read access."""
-	if not serial_number:
-		frappe.throw(_("Serial Number is required."))
-	parent = frappe.db.get_value(
-		CHILD_DOCTYPE,
-		{"serial_number": serial_number, "parenttype": PARENT_DOCTYPE, "parentfield": PARENTFIELD},
-		"parent",
-	)
-	if not parent:
+	where = {"serial_number": serial_number, "parenttype": PARENT_DOCTYPE}
+	found = frappe.db.get_value(CHILD_DOCTYPE, where, ["parent", "parentfield"], as_dict=True) if serial_number else None
+	if not found:
 		frappe.throw(_("BD Task {0} was not found. It may have been deleted.").format(serial_number))
-	doc = frappe.get_doc(PARENT_DOCTYPE, parent)
+	doc = frappe.get_doc(PARENT_DOCTYPE, found.parent)
 	doc.check_permission("read")
-	row = next((r for r in doc.get(PARENTFIELD) if r.serial_number == serial_number), None)
-	if not row:
-		frappe.throw(_("BD Task {0} was not found. It may have been deleted.").format(serial_number))
-	return doc, row
-
-
-def _row_payload(doc, row):
-	data = row.as_dict()
-	data["subsidiary_company"] = doc.name
-	data["subsidiary_label"] = doc.get("subsidairy_company") or doc.name
-	data["client_name"] = (
-		frappe.db.get_value("Customer", row.client, "customer_name") if row.client else ""
-	) or row.client or ""
-	# Old BD tasks are read only. SubsidairyCompany.check_tasks_not_changed blocks the save.
-	data["can_write"] = False
-	return _decorate(data, getdate(nowdate()))
-
-
-@frappe.whitelist()
-def get_bd_task(serial_number):
-	doc, row = _find_row(serial_number)
-	return _row_payload(doc, row)
-
-
-@frappe.whitelist()
-def save_bd_task(serial_number, changes):
-	"""Save changed fields of one BD Task.
-
-	Only the fields in `changes` are written, so edits other people made to
-	other fields or other rows since the page loaded are kept. The whole
-	Subsidiary Company is saved, which runs its normal validation.
-	"""
-	if isinstance(changes, str):
-		changes = json.loads(changes or "{}")
-	changes = {k: v for k, v in (changes or {}).items() if k in EDITABLE_FIELDS}
-
-	doc, row = _find_row(serial_number)
-	doc.check_permission("write")
-
-	if changes:
-		for fieldname, value in changes.items():
-			row.set(fieldname, value if value not in ("", None) else None)
-		doc.save()
-
-	return _row_payload(doc, row)
+	return doc, next(row for row in doc.get(found.parentfield) if row.serial_number == serial_number)

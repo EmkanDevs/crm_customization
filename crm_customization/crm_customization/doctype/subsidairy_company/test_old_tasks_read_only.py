@@ -5,7 +5,7 @@ import frappe
 import frappe.client
 from frappe.tests.utils import FrappeTestCase
 
-from crm_customization.crm_customization.page.bd_task_center.bd_task_center import get_bd_task, save_bd_task
+from crm_customization.crm_customization.page.bd_task_center.bd_task_center import get_bd_task
 
 
 class TestOldTasksReadOnly(FrappeTestCase):
@@ -61,8 +61,9 @@ class TestOldTasksReadOnly(FrappeTestCase):
 
 	def test_bd_task_center_only_shows_the_task(self):
 		serial = self.company.task_registered[0].serial_number
-		self.assertFalse(get_bd_task(serial)["can_write"])
-		self.assertReadOnly(save_bd_task, serial, {"status": "Completed"})
+		task = get_bd_task(serial)
+		self.assertFalse(task["can_write"])
+		self.assertEqual(task["follow_ups"][0]["feedback"], "Called")
 
 	def test_submitted_business_request_still_adds_its_row(self):
 		request = frappe.get_doc(

@@ -261,6 +261,34 @@ class TestBDRegistration(FrappeTestCase):
 		self.assertFalse(task.is_group)
 		self.assertFalse(task.bd_registration)
 
+	def test_completed_by_is_set_again_after_a_reopen(self):
+		task = self.register().get_registration_task()
+		for user in (self.sara.name, "Administrator", self.sara.name):
+			frappe.set_user(user)
+			self.assertEqual(self.close(task).completed_by, user)
+			self.close(task, "Cancelled", bd_reason="Missing document")
+			self.assertIsNone(task.completed_by)
+			self.close(task, "In Process", bd_reason=None)
+			self.assertIsNone(task.completed_by)
+
+	def test_an_edit_does_not_change_who_completed(self):
+		task = self.register().get_registration_task()
+		self.close(task)
+		frappe.set_user(self.sara.name)
+		self.assertEqual(self.close(task, "Completed").completed_by, "Administrator")
+
+		task.db_set("completed_by", None)
+		self.assertIsNone(self.close(task).completed_by)
+
+	def test_completed_by_of_a_sub_task(self):
+		task = self.register().get_registration_task()
+		name = task_api.create_sub_task(task.name, "Bank letter", self.omar.name)
+		for user in (self.omar.name, "Administrator"):
+			frappe.set_user(user)
+			for status, expected in (("Completed", user), ("Working", None)):
+				task_api.save_sub_task(name, str(task_api.get_task_page(name)["task"]["modified"]), status)
+				self.assertEqual(frappe.db.get_value("Task", name, "completed_by"), expected)
+
 	# Screen API
 
 	def test_screen_api_round_trip(self):

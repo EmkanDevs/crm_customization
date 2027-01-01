@@ -211,7 +211,7 @@ def _describe(row):
 	"""Add the shown status, the state (Open or Closed) and overdue."""
 	if row.parent_task:
 		is_open = row.status not in SUB_TASK_CLOSED
-		row.shown_status = _sub_task_status(row.status)
+		row.shown_status = sub_task_status(row.status)
 		row.overdue = _is_late(row, is_open)
 	else:
 		is_open = row.bd_status in rules.OPEN
@@ -221,7 +221,7 @@ def _describe(row):
 	return row
 
 
-def _sub_task_status(status):
+def sub_task_status(status):
 	"""ERPNext marks a late Task Overdue. The screen shows that on its own, next to Open."""
 	return status if status in SUB_TASK_STATUSES else "Open"
 
@@ -242,7 +242,7 @@ def _sub_task(doc):
 		"name": doc.name,
 		"modified": doc.modified,
 		"subject": doc.subject,
-		"status": _sub_task_status(doc.status),
+		"status": sub_task_status(doc.status),
 		"exp_end_date": doc.exp_end_date,
 		"parent_task": doc.parent_task,
 		"parent_subject": parent.subject,

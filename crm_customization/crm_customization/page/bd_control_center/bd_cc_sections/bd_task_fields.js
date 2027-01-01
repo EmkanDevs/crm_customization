@@ -2,25 +2,11 @@
 // For license information, please see license.txt
 //
 // Shared definition of a BD Task (one "Subsidairy Company Task Register" row).
-// Used by the BD Control Center (Task Registered dialog) and the BD Task
-// Center page, so both show the same fields in the same layout. Add a new
-// task field here and both pages pick it up.
+// Used by the BD Control Center (Task Registered dialog).
 
 frappe.provide('crm_customization');
 
-// Progress shown for each Stage. Keep in step with STAGE_PROGRESS in
-// page/bd_task_center/bd_task_center.py.
 crm_customization.BD_TASK_STAGES = ['Registration', 'Prequalification', 'PQ Project', 'RFQ Invitation'];
-crm_customization.BD_TASK_STAGE_PROGRESS = {
-	'Registration': 25,
-	'Prequalification': 50,
-	'PQ Project': 75,
-	'RFQ Invitation': 100,
-};
-
-crm_customization.bd_task_progress = function (stage) {
-	return crm_customization.BD_TASK_STAGE_PROGRESS[stage] || 0;
-};
 
 crm_customization.BD_TASK_STATUSES = [
 	'Not Started', 'Not Qualified', 'Pending Approval', 'Waiting for the Request Approval',

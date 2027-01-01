@@ -35,8 +35,10 @@ def before_validate(doc, method=None):
 		access.check_new_task(doc)
 		StageValidator(doc, before).run()
 		_set_native_fields(doc)
+		_set_completed_by(doc, before)
 	elif is_sub_task(doc):
 		_link_sub_task(doc)
+		_set_completed_by(doc, before)
 		access.check_new_task(doc)
 
 
@@ -113,15 +115,19 @@ def _set_native_fields(doc):
 	doc.status = rules.native_status(doc.bd_status)
 	doc.bd_is_achievement = int(rules.is_achievement(doc.bd_stage, doc.bd_status))
 	doc.completed_on = doc.bd_completed_on
-	if doc.status != "Completed":
-		doc.completed_by = None
-	elif not doc.completed_by and frappe.session.user != "Administrator":
-		doc.completed_by = frappe.session.user
 
 	# ERPNext refuses to complete a Task with open children for everyone, but
 	# the BD Manager is exempt. The link itself stays on the child's parent_task.
 	if doc.status == "Completed" and not rules.rules_enforced():
 		doc.depends_on = [row for row in doc.depends_on if _is_closed(row.task)]
+
+
+def _set_completed_by(doc, before):
+	"""Name the user who completes the Task. A later edit does not claim it."""
+	if doc.status != "Completed":
+		doc.completed_by = None
+	elif not doc.completed_by and (not before or before.status != "Completed"):
+		doc.completed_by = frappe.session.user
 
 
 def _is_closed(task):
